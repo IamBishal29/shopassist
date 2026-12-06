@@ -1,10 +1,10 @@
 # Progress
 
 ## Current
-- Milestone: M1 Foundation (last issue)
-- Issue: #4 Gemini client + llm-check (PR #27 open)
-- Branch: feat/4-gemini-client
-- Next step: Syed adds GEMINI_API_KEY to backend/.env, runs `uv run python -m app.llm.check`, then merges PR #27. Then `/next-task` starts M2 with #5 (documents + chunks tables; ADR 0003 on embedding dimension, which needs the dimension printed by llm-check).
+- Milestone: M2 Knowledge and RAG
+- Issue: #5 documents + chunks tables (PR #28 open)
+- Branch: feat/5-documents-chunks
+- Next step: Syed merges PR #28; then `/next-task` picks #6 (text extraction + chunking with overlap).
 
 ## Done
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
@@ -15,7 +15,8 @@
 - Backlog: labels, milestones M1-M5, issues #1-#22
 - Kickoff PRs #23 and #24 merged
 - #2 (PR #25 merged): async engine/session, migration 0001 (pgvector), /health/ready, DB tests (REQUIRE_DB in CI)
-- #4: GeminiClient (OpenAI-compatible, httpx), retry/backoff+jitter, factory, load_prompt, llm-check (PR #27)
+- #5: ADR 0003 (gemini-embedding-001, 768 dims as code constant), migration 0002 documents/chunks, DocumentRepository, alembic check in CI (PR #28)
+- #4 (PR #27 merged): GeminiClient (OpenAI-compatible, httpx), retry/backoff+jitter, factory, load_prompt, llm-check (PR #27)
 - #3 (PR #26 merged): stdlib JSON logging, request-id ASGI middleware, redact() for PII (PR #26)
 - Scaffold: backend (FastAPI /health, settings, LLMClient + FakeLLMClient, Alembic), frontend
   (Vite React TS, Tailwind, shadcn/ui, TanStack Query, Vitest), compose (pgvector), CI + evals
@@ -23,7 +24,7 @@
 
 ## Decisions waiting for Syed
 - Delete GETTING-STARTED.md and setup-tools.ps1? (kickoff did not delete them without asking)
-- Get a free Gemini API key (aistudio.google.com) and put it in backend/.env (needed for #4)
+- Get a free Gemini API key and put it in backend/.env, then run `uv run python -m app.llm.check` (must print dimensions=768 (ok)); still not done, needed before #7 ingests real files
 - Add the GEMINI_API_KEY repository secret before running the Evals workflow (#19)
 
 ## Log
@@ -31,4 +32,5 @@
 - 2026-12-06: kickoff done; scaffold + docs PRs opened and merged
 - 2026-12-06: #2 implemented, PR #25 opened and merged
 - 2026-12-06: #3 implemented, PR #26 opened and merged (no Claude attribution in commits/PRs from now on)
-- 2026-12-06: #4 implemented, PR #27 opened; live llm-check pending the API key
+- 2026-12-06: #4 implemented, PR #27 opened and merged; live llm-check pending the API key
+- 2026-12-06: #5 implemented (768 dims chosen), PR #28 opened
