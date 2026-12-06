@@ -19,6 +19,9 @@ class ToolCall(BaseModel):
     id: str
     name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+    # Opaque provider data that must be sent back unchanged with the tool result
+    # (e.g. Gemini "thought signatures"). Only app/llm/ reads or writes it.
+    provider_data: dict[str, Any] | None = None
 
 
 class ChatMessage(BaseModel):

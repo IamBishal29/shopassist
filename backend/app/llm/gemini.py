@@ -197,16 +197,23 @@ class GeminiClient:
 def _to_wire(message: ChatMessage) -> dict[str, Any]:
     wire: dict[str, Any] = {"role": message.role, "content": message.content}
     if message.tool_calls:
-        wire["tool_calls"] = [
-            {
-                "id": c.id,
-                "type": "function",
-                "function": {"name": c.name, "arguments": json.dumps(c.arguments)},
-            }
-            for c in message.tool_calls
-        ]
+        if not message.content:
+            wire["content"] = None  # an assistant turn that only calls tools has no text
+        wire["tool_calls"] = [_tool_call_to_wire(c) for c in message.tool_calls]
     if message.tool_call_id:
         wire["tool_call_id"] = message.tool_call_id
+    return wire
+
+
+def _tool_call_to_wire(call: ToolCall) -> dict[str, Any]:
+    wire: dict[str, Any] = {
+        "id": call.id,
+        "type": "function",
+        "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+    }
+    if call.provider_data:
+        # Gemini rejects a follow-up without the thought_signature it issued (HTTP 400).
+        wire["extra_content"] = call.provider_data
     return wire
 
 
@@ -214,7 +221,10 @@ def _parse_tool_call(raw: dict[str, Any]) -> ToolCall:
     function = raw["function"]
     arguments = _loads(function.get("arguments") or "{}", f"arguments of {function['name']}")
     return ToolCall(
-        id=raw.get("id") or function["name"], name=function["name"], arguments=arguments
+        id=raw.get("id") or function["name"],
+        name=function["name"],
+        arguments=arguments,
+        provider_data=raw.get("extra_content") or None,
     )
 
 

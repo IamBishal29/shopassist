@@ -15,11 +15,13 @@ class FakeLLMClient:
         self._responses = list(responses)
         self.embedding_dim = embedding_dim
         self.calls: list[list[ChatMessage]] = []
+        self.tools_offered: list[list[str]] = []  # tool names offered on each chat call
 
     async def chat(
         self, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
     ) -> ChatResponse:
         self.calls.append(list(messages))
+        self.tools_offered.append([t.name for t in tools])
         if not self._responses:
             raise AssertionError("FakeLLMClient has no scripted response left")
         return self._responses.pop(0)
