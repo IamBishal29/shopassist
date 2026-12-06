@@ -44,6 +44,10 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return list(self._tools)
 
+    def is_terminal(self, name: str) -> bool:
+        """Tools may set `terminal = True`: once one succeeds, the agent loop stops."""
+        return bool(getattr(self._tools.get(name), "terminal", False))
+
     def specs(self) -> list[ToolSpec]:
         return [
             ToolSpec(

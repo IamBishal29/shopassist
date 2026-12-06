@@ -28,7 +28,7 @@ class ToolOutcome:
 
 @dataclass
 class AgentRun:
-    stopped: Literal["answer", "max_steps"]
+    stopped: Literal["answer", "max_steps", "terminal_tool"]
     final_text: str
     steps: int
     messages: list[ChatMessage]
@@ -65,6 +65,8 @@ async def run_agent(
                 "agent tool step",
                 extra={"step": step, "tool": call.name, "error": result.get("error")},
             )
+        if any(o.ok and registry.is_terminal(o.name) for o in outcomes):
+            return AgentRun("terminal_tool", "", step, history, outcomes)
 
     logger.warning("agent hit max steps", extra={"max_steps": max_steps})
     return AgentRun("max_steps", "", max_steps, history, outcomes)
