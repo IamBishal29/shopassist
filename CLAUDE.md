@@ -108,7 +108,7 @@ Never read, print or commit `.env`, tokens or keys. Put placeholders in `.env.ex
 - Run: `cd backend && uv run alembic upgrade head && uv run uvicorn app.main:app --reload`
   (:8000); `cd frontend && pnpm dev` (:5173, proxies `/api` to :8000).
 - Test: `cd backend && uv run pytest`; `cd frontend && pnpm test`.
-- Lint: `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests`;
+- Lint: `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests scripts`;
   `cd frontend && pnpm lint && pnpm typecheck && pnpm build`.
 - Notes: TypeScript pinned to ~6.0 (typescript-eslint does not support TS 7 yet).
   The `backend/.env.*` read-deny rule also covers `.env.example`; edit it via the shell.

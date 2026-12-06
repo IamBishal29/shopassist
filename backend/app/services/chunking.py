@@ -8,8 +8,8 @@ sentence is short enough), so an answer that straddles a seam is still found who
 import re
 from dataclasses import dataclass
 
-DEFAULT_CHUNK_SIZE = 800  # characters, roughly 150-200 tokens
-DEFAULT_CHUNK_OVERLAP = 150
+DEFAULT_CHUNK_SIZE = 300  # characters (~60-80 tokens); calibrated in #8, see calibrate_retrieval
+DEFAULT_CHUNK_OVERLAP = 60
 
 # A sentence ends with . ! or ? followed by space and a likely sentence start.
 # Lookahead keeps "e.g. refunds" and "v2.1" together.

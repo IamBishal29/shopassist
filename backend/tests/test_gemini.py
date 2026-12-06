@@ -197,3 +197,14 @@ async def test_embed_requests_and_enforces_the_configured_dimension() -> None:
         await rec.client().embed(["refund policy"])
 
     assert json.loads(rec.requests[0].content)["dimensions"] == 768
+
+
+async def test_embed_accepts_gemini_items_without_index_in_input_order() -> None:
+    # Regression: Gemini's OpenAI-compatible endpoint omits "index" (found by llm-check).
+    rec = Recorder(
+        httpx.Response(200, json={"data": [{"embedding": [0.1] * 768}, {"embedding": [0.2] * 768}]})
+    )
+
+    first, second = await rec.client().embed(["a", "b"])
+
+    assert first[0] == 0.1 and second[0] == 0.2

@@ -141,7 +141,11 @@ class GeminiClient:
             }
             data, attempts = await self._post("embeddings", payload, "embed")
             try:
-                items = sorted(data["data"], key=lambda d: d["index"])
+                items = data["data"]
+                # OpenAI sends "index"; Gemini's compatible endpoint omits it and returns
+                # items in input order. Sort only when every item carries an index.
+                if all("index" in item for item in items):
+                    items = sorted(items, key=lambda d: d["index"])
                 batch_vectors = [[float(x) for x in item["embedding"]] for item in items]
             except (KeyError, TypeError, ValueError) as exc:
                 raise LLMResponseError(f"unexpected embeddings shape: {exc!r}") from exc

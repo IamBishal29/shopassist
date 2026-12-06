@@ -47,7 +47,7 @@ flowchart LR
     U[Admin uploads<br/>PDF / TXT / MD] --> H{SHA-256 of file<br/>already stored?}
     H -- yes --> S[Skip: no duplicates]
     H -- no --> X[Extract text]
-    X --> C[Chunk<br/>~800 chars, ~150 overlap]
+    X --> C[Chunk<br/>~300 chars, ~60 overlap]
     C --> E[Embed chunks<br/>LLMClient.embed]
     E --> P[(pgvector<br/>chunks.embedding)]
 ```

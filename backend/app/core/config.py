@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # get_llm_client() fails fast with a clear message if it is missing.
     gemini_api_key: SecretStr | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
-    gemini_chat_model: str = "gemini-2.5-flash"
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
     gemini_embedding_model: str = "gemini-embedding-001"
     llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     llm_max_retries: int = Field(default=3, ge=0, le=6)
@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     # Ingestion limits: protect memory and the free-tier embedding quota.
     max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
     max_chunks_per_document: int = Field(default=200, gt=0)
+
+    # Retrieval: k nearest chunks, then drop those below min cosine similarity.
+    # min_score is calibrated for gemini-embedding-001 @ 768 dims with
+    # scripts/calibrate_retrieval.py; re-run it if the model or dimension changes.
+    retrieval_top_k: int = Field(default=4, ge=1, le=20)
+    retrieval_min_score: float = Field(default=0.61, ge=0, le=1)
 
     @model_validator(mode="after")
     def _no_default_secrets_in_production(self) -> Self:
