@@ -29,6 +29,7 @@ jobs:
     env:
       APP_ENV: ci
       DATABASE_URL: postgresql+asyncpg://shopassist:shopassist@localhost:5432/shopassist
+      REQUIRE_DB: "1" # DB tests must run in CI, never skip
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
