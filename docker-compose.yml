@@ -1,0 +1,20 @@
+# Local services. Backend and frontend containers are added in M5 ("docker compose up" runs all).
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: shopassist
+      POSTGRES_PASSWORD: shopassist
+      POSTGRES_DB: shopassist
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopassist -d shopassist"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
