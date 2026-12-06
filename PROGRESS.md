@@ -2,9 +2,9 @@
 
 ## Current
 - Milestone: M2 Knowledge and RAG
-- Issue: #5 documents + chunks tables (PR #28 open)
-- Branch: feat/5-documents-chunks
-- Next step: Syed merges PR #28; then `/next-task` picks #6 (text extraction + chunking with overlap).
+- Issue: #6 extraction + chunking (PR #29 open)
+- Branch: feat/6-extract-chunk
+- Next step: Syed merges PR #29; then `/next-task` picks #7 (ingestion service + admin upload API). #7 needs the Gemini key for a live upload.
 
 ## Done
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
@@ -15,7 +15,8 @@
 - Backlog: labels, milestones M1-M5, issues #1-#22
 - Kickoff PRs #23 and #24 merged
 - #2 (PR #25 merged): async engine/session, migration 0001 (pgvector), /health/ready, DB tests (REQUIRE_DB in CI)
-- #5: ADR 0003 (gemini-embedding-001, 768 dims as code constant), migration 0002 documents/chunks, DocumentRepository, alembic check in CI (PR #28)
+- #6: pypdf extraction (PDF/TXT/MD, fails loudly), chunk_text 800/150 on paragraph+sentence boundaries (PR #29)
+- #5 (PR #28 merged): ADR 0003 (gemini-embedding-001, 768 dims as code constant), migration 0002 documents/chunks, DocumentRepository, alembic check in CI (PR #28)
 - #4 (PR #27 merged): GeminiClient (OpenAI-compatible, httpx), retry/backoff+jitter, factory, load_prompt, llm-check (PR #27)
 - #3 (PR #26 merged): stdlib JSON logging, request-id ASGI middleware, redact() for PII (PR #26)
 - Scaffold: backend (FastAPI /health, settings, LLMClient + FakeLLMClient, Alembic), frontend
@@ -33,4 +34,5 @@
 - 2026-12-06: #2 implemented, PR #25 opened and merged
 - 2026-12-06: #3 implemented, PR #26 opened and merged (no Claude attribution in commits/PRs from now on)
 - 2026-12-06: #4 implemented, PR #27 opened and merged; live llm-check pending the API key
-- 2026-12-06: #5 implemented (768 dims chosen), PR #28 opened
+- 2026-12-06: #5 implemented (768 dims chosen), PR #28 opened and merged
+- 2026-12-06: #6 implemented, PR #29 opened
