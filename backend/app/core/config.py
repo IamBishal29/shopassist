@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     retrieval_top_k: int = Field(default=4, ge=1, le=20)
     retrieval_min_score: float = Field(default=0.61, ge=0, le=1)
 
+    # Agent loop: hard limits so a confused model cannot loop or fan out forever.
+    agent_max_steps: int = Field(default=4, ge=1, le=10)
+    agent_max_tool_calls_per_step: int = Field(default=3, ge=1, le=10)
+
     @model_validator(mode="after")
     def _no_default_secrets_in_production(self) -> Self:
         if self.app_env == "production" and self.admin_key.get_secret_value() in {
