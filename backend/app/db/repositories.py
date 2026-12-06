@@ -5,14 +5,15 @@ document and all its chunks are saved together or not at all.
 """
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Chunk, Document
+from app.db.models import Chunk, Document, Order
+from app.db.types import OrderStatus, PaymentMethod
 from app.llm.base import EMBEDDING_DIMENSIONS
 
 
@@ -119,3 +120,28 @@ def _to_out(document: Document, chunk_count: int) -> DocumentOut:
         created_at=document.created_at,
         chunk_count=chunk_count,
     )
+
+
+class OrderOut(BaseModel):
+    model_config = ConfigDict(frozen=True, from_attributes=True)
+
+    id: int
+    status: OrderStatus
+    payment_method: PaymentMethod
+    total_bdt: int
+    item_count: int
+    city: str
+    courier: str | None
+    tracking_code: str | None
+    placed_at: datetime
+    estimated_delivery: date | None
+    delivered_at: datetime | None
+
+
+class OrderRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get(self, order_id: int) -> OrderOut | None:
+        order = await self._session.get(Order, order_id)
+        return OrderOut.model_validate(order) if order else None
