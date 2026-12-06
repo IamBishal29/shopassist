@@ -2,9 +2,9 @@
 
 ## Current
 - Milestone: M2 Knowledge and RAG
-- Issue: #7 ingestion service + admin upload API (PR #30 open)
-- Branch: feat/7-ingestion-upload
-- Next step: Syed merges PR #30; then `/next-task` picks #8 (retriever: top-k cosine + relevance threshold). Tuning the threshold in #8 needs real Gemini embeddings, so the key is now on the critical path.
+- Issue: #8 retriever: top-k cosine + relevance threshold (not started, paused)
+- Branch: feat/8-retriever (only this progress note so far)
+- Next step: PAUSED by Syed until GEMINI_API_KEY is in backend/.env. Then: run `uv run python -m app.llm.check` (expect dimensions=768 (ok)), and `/next-task` resumes #8: build the retriever and calibrate the threshold on real embeddings within #8.
 
 ## Done
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
@@ -15,7 +15,7 @@
 - Backlog: labels, milestones M1-M5, issues #1-#22
 - Kickoff PRs #23 and #24 merged
 - #2 (PR #25 merged): async engine/session, migration 0001 (pgvector), /health/ready, DB tests (REQUIRE_DB in CI)
-- #7: IngestionService (hash-first, batched embed, one transaction), POST/GET /admin/documents with X-Admin-Key, prod admin-key guard, python-multipart (PR #30)
+- #7 (PR #30 merged): IngestionService (hash-first, batched embed, one transaction), POST/GET /admin/documents with X-Admin-Key, prod admin-key guard, python-multipart (PR #30)
 - #6 (PR #29 merged): pypdf extraction (PDF/TXT/MD, fails loudly), chunk_text 800/150 on paragraph+sentence boundaries (PR #29)
 - #5 (PR #28 merged): ADR 0003 (gemini-embedding-001, 768 dims as code constant), migration 0002 documents/chunks, DocumentRepository, alembic check in CI (PR #28)
 - #4 (PR #27 merged): GeminiClient (OpenAI-compatible, httpx), retry/backoff+jitter, factory, load_prompt, llm-check (PR #27)
@@ -37,4 +37,5 @@
 - 2026-12-06: #4 implemented, PR #27 opened and merged; live llm-check pending the API key
 - 2026-12-06: #5 implemented (768 dims chosen), PR #28 opened and merged
 - 2026-12-06: #6 implemented, PR #29 opened and merged
-- 2026-12-06: #7 implemented, PR #30 opened
+- 2026-12-06: #7 implemented, PR #30 opened and merged
+- 2026-12-06: #8 paused before starting: waiting for the Gemini API key (Syed chose to calibrate the threshold with real embeddings inside #8)
