@@ -41,6 +41,7 @@ cd backend
 cp .env.example .env                    # then add your free Gemini key
 uv sync
 uv run alembic upgrade head
+uv run python -m scripts.seed_orders   # 20 fake demo orders (#1031-#1050)
 uv run uvicorn app.main:app --reload    # http://localhost:8000/health
 
 cd ../frontend

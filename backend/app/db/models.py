@@ -1,12 +1,23 @@
 """ORM models. Used only inside app/db; services receive Pydantic models from repositories."""
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import get_args
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.types import OrderStatus, PaymentMethod
 from app.llm.base import EMBEDDING_DIMENSIONS
 
 
@@ -35,3 +46,36 @@ class Chunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
 
     document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+def _one_of(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class Order(Base):
+    """Seeded demo orders. Deliberately no customer name, phone or address (no PII)."""
+
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(_one_of("status", get_args(OrderStatus)), name="ck_orders_status"),
+        CheckConstraint(
+            _one_of("payment_method", get_args(PaymentMethod)), name="ck_orders_payment_method"
+        ),
+        CheckConstraint("total_bdt >= 0", name="ck_orders_total"),
+        CheckConstraint("item_count >= 1", name="ck_orders_items"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)  # the order number
+    status: Mapped[str] = mapped_column(String(32))
+    payment_method: Mapped[str] = mapped_column(String(16))
+    total_bdt: Mapped[int]
+    item_count: Mapped[int]
+    city: Mapped[str] = mapped_column(String(64))
+    courier: Mapped[str | None] = mapped_column(String(64))
+    tracking_code: Mapped[str | None] = mapped_column(String(64))
+    placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    estimated_delivery: Mapped[date | None] = mapped_column(Date)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

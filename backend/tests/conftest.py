@@ -6,7 +6,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models import Document
+from app.db.models import Document, Order
 from app.db.session import create_engine, ping
 
 
@@ -40,6 +40,7 @@ async def db_session(require_db: None) -> AsyncIterator[AsyncSession]:
             bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
         )
         await session.execute(delete(Document))  # chunks go too (ON DELETE CASCADE)
+        await session.execute(delete(Order))
         try:
             yield session
         finally:
