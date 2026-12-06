@@ -7,6 +7,7 @@ by changing `base_url` and the model names.
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Sequence
 from types import TracebackType
@@ -255,4 +256,15 @@ def _http_error(response: httpx.Response) -> LLMHTTPError:
             retry_after = float(header)
         except ValueError:
             retry_after = None  # HTTP-date form; fall back to our own backoff
+    if retry_after is None and response.status_code == 429:
+        retry_after = _google_retry_delay(response.text)
     return LLMHTTPError(response.status_code, response.text[:200], retry_after)
+
+
+_RETRY_DELAY = re.compile(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"')
+
+
+def _google_retry_delay(body: str) -> float | None:
+    """Gemini sends its rate-limit hint in the JSON body (RetryInfo), not Retry-After."""
+    match = _RETRY_DELAY.search(body)
+    return float(match.group(1)) if match else None

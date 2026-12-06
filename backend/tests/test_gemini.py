@@ -235,3 +235,21 @@ async def test_tool_call_provider_data_round_trips_unchanged() -> None:
     assert sent[1]["content"] is None
     assert sent[1]["tool_calls"][0]["extra_content"] == signature
     assert sent[2] == {"role": "tool", "content": '{"status": "shipped"}', "tool_call_id": "c1"}
+
+
+async def test_honours_gemini_retry_delay_from_the_json_body() -> None:
+    # Gemini's free tier (15 requests/min) puts the hint in RetryInfo, not Retry-After.
+    body = [
+        {
+            "error": {
+                "code": 429,
+                "details": [
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "12s"}
+                ],
+            }
+        }
+    ]
+    rec = Recorder(httpx.Response(429, json=body), chat_ok({"content": "ok"}))
+
+    assert (await rec.client().chat(USER)).content == "ok"
+    assert rec.sleeps[0] >= 12.0
