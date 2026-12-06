@@ -3,7 +3,8 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import BaseModel
 
-from app.llm import ChatResponse, FakeLLMClient, ToolCall
+from app.db.types import HandoffReason
+from app.llm import ChatResponse, FakeLLMClient, LLMClient, ToolCall
 from app.services.answering import (
     REFUSAL,
     AnswerService,
@@ -13,6 +14,7 @@ from app.services.answering import (
 )
 from app.services.retrieval import RetrievedChunk
 from app.tools import ToolContext, ToolRegistry
+from app.tools.handoff import CreateHandoffTool
 from app.tools.orders import GetOrderStatusInput
 
 
@@ -94,14 +96,30 @@ class StubOrderTool:
         return {"order_id": args.order_id, "status": "shipped", "courier": "Pathao"}
 
 
+class FakeTickets:
+    def __init__(self, fail: bool = False) -> None:
+        self.opened: list[tuple[str, str]] = []
+        self._fail = fail
+
+    async def open_ticket(self, reason: HandoffReason, question: str) -> int:
+        if self._fail:
+            raise RuntimeError("database down")
+        self.opened.append((reason, question))
+        return 100 + len(self.opened)
+
+
 def make_service(
-    llm: FakeLLMClient, sources: list[RetrievedChunk], max_steps: int = 4
+    llm: LLMClient,
+    sources: list[RetrievedChunk],
+    max_steps: int = 4,
+    tickets: FakeTickets | None = None,
 ) -> AnswerService:
     return AnswerService(
         StubRetriever(sources),
         llm,
-        ToolRegistry([StubOrderTool()]),
+        ToolRegistry([StubOrderTool(), CreateHandoffTool()]),
         ToolContext(session=None),  # type: ignore[arg-type]
+        tickets or FakeTickets(),
         max_steps=max_steps,
         max_calls_per_step=3,
     )
@@ -126,16 +144,18 @@ async def test_no_sources_still_asks_the_model_with_tools_offered() -> None:
 
     assert answer.kind == "refusal" and answer.answer == REFUSAL
     assert answer.refusal_reason == "model_said_no_answer"
-    assert llm.tools_offered == [["get_order_status"]]
+    assert llm.tools_offered == [["get_order_status", "create_handoff"]]
 
 
 @pytest.mark.parametrize("reply", ["NO_ANSWER", "  ", "Sorry. NO_ANSWER"])
-async def test_model_no_answer_becomes_the_refusal(reply: str) -> None:
+async def test_off_topic_no_answer_is_a_plain_refusal_without_ticket(reply: str) -> None:
+    tickets = FakeTickets()
     llm = FakeLLMClient([ChatResponse(content=reply)])
 
-    answer = await make_service(llm, SOURCES).answer("Do you sell laptops?")
+    answer = await make_service(llm, [], tickets=tickets).answer("Write me a poem")
 
-    assert answer.refused and answer.answer == REFUSAL
+    assert answer.kind == "refusal" and answer.answer == REFUSAL
+    assert answer.ticket_id is None and tickets.opened == []
 
 
 @pytest.mark.parametrize("reply", ["Refunds take 5 days.", "Refunds take 5 days [9]."])
@@ -204,3 +224,49 @@ async def test_step_limit_ends_in_a_refusal_marked_for_hand_off() -> None:
 
     assert answer.refused and answer.refusal_reason == "max_steps"
     assert len(llm.calls) == 2
+
+
+HANDOFF = ToolCall(id="h1", name="create_handoff")
+
+
+async def test_human_request_opens_one_ticket_with_a_fixed_message() -> None:
+    tickets = FakeTickets()
+    # The model calls the tool twice in one step: still exactly one ticket.
+    llm = FakeLLMClient([ChatResponse(tool_calls=[HANDOFF, HANDOFF])])
+
+    answer = await make_service(llm, [], tickets=tickets).answer("I want to talk to a human")
+
+    assert tickets.opened == [("user_request", "I want to talk to a human")]
+    assert answer.kind == "handoff" and answer.ticket_id == 101
+    assert "#101" in answer.answer and answer.answer.startswith("I've passed")
+    assert len(llm.calls) == 1  # terminal tool: no extra model call
+
+
+@pytest.mark.parametrize(
+    ("responses", "sources", "reason"),
+    [
+        ([order_call(1042)] * 2, [], "max_steps"),
+        ([ChatResponse(content="Refunds take 5 days.")], SOURCES, "ungrounded"),
+        ([ChatResponse(content="NO_ANSWER")], SOURCES, "no_answer"),
+        ([order_call("soon"), ChatResponse(content="NO_ANSWER")], [], "no_answer"),
+    ],
+    ids=["loop-overflow", "ungrounded", "sources-but-no-answer", "tool-ran-but-no-answer"],
+)
+async def test_guardrail_triggers_open_a_ticket(
+    responses: list[ChatResponse], sources: list[RetrievedChunk], reason: str
+) -> None:
+    tickets = FakeTickets()
+    llm = FakeLLMClient(responses)
+
+    answer = await make_service(llm, sources, max_steps=2, tickets=tickets).answer("q")
+
+    assert [r for r, _ in tickets.opened] == [reason]
+    assert answer.kind == "handoff" and answer.refused and answer.ticket_id == 101
+
+
+async def test_ticket_failure_falls_back_to_the_plain_refusal() -> None:
+    llm = FakeLLMClient([ChatResponse(tool_calls=[HANDOFF])])
+
+    answer = await make_service(llm, [], tickets=FakeTickets(fail=True)).answer("human please")
+
+    assert answer.kind == "refusal" and answer.answer == REFUSAL and answer.ticket_id is None
