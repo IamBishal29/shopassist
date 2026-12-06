@@ -36,7 +36,7 @@ async def main() -> int:
     print(f"chat  model={settings.gemini_chat_model} reply={reply.content.strip()!r}")
     usage = reply.usage
     print(f"      tokens prompt={usage.prompt_tokens} completion={usage.completion_tokens}")
-    print(f"embed model={settings.gemini_embedding_model} dimensions={len(vectors[0])}")
+    print(f"embed model={settings.gemini_embedding_model} dimensions={len(vectors[0])} (ok)")
     return 0
 
 

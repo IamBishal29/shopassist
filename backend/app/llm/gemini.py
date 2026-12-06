@@ -14,7 +14,7 @@ from typing import Any, Self
 
 import httpx
 
-from app.llm.base import ChatMessage, ChatResponse, ToolCall, ToolSpec, Usage
+from app.llm.base import EMBEDDING_DIMENSIONS, ChatMessage, ChatResponse, ToolCall, ToolSpec, Usage
 from app.llm.errors import LLMHTTPError, LLMResponseError
 from app.llm.retry import Sleep, with_retry
 
@@ -31,6 +31,7 @@ class GeminiClient:
         base_url: str,
         chat_model: str,
         embedding_model: str,
+        embedding_dimensions: int = EMBEDDING_DIMENSIONS,
         timeout_seconds: float = 30.0,
         max_retries: int = 3,
         transport: httpx.AsyncBaseTransport | None = None,  # tests inject MockTransport
@@ -38,6 +39,7 @@ class GeminiClient:
     ) -> None:
         self.chat_model = chat_model
         self.embedding_model = embedding_model
+        self.embedding_dimensions = embedding_dimensions
         self._max_retries = max_retries
         self._sleep = sleep
         self._http = httpx.AsyncClient(
@@ -132,7 +134,11 @@ class GeminiClient:
         for i in range(0, len(texts), EMBED_BATCH_SIZE):
             batch = list(texts[i : i + EMBED_BATCH_SIZE])
             start = time.perf_counter()
-            payload = {"model": self.embedding_model, "input": batch}
+            payload = {
+                "model": self.embedding_model,
+                "input": batch,
+                "dimensions": self.embedding_dimensions,  # Matryoshka truncation server-side
+            }
             data, attempts = await self._post("embeddings", payload, "embed")
             try:
                 items = sorted(data["data"], key=lambda d: d["index"])
@@ -142,6 +148,12 @@ class GeminiClient:
             if len(batch_vectors) != len(batch):
                 raise LLMResponseError(
                     f"expected {len(batch)} embeddings, got {len(batch_vectors)}"
+                )
+            wrong = {len(v) for v in batch_vectors} - {self.embedding_dimensions}
+            if wrong:
+                # A wrong-size vector would break inserts or, worse, retrieval. Reject it here.
+                raise LLMResponseError(
+                    f"expected {self.embedding_dimensions}-dim embeddings, got {sorted(wrong)}"
                 )
             vectors.extend(batch_vectors)
             self._log(

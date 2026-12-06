@@ -10,6 +10,10 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
+# Schema contract: the chunks.embedding column is vector(EMBEDDING_DIMENSIONS).
+# Changing it needs a migration and a re-embed of every chunk (see ADR 0003).
+EMBEDDING_DIMENSIONS = 768
+
 
 class ToolCall(BaseModel):
     id: str
