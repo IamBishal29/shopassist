@@ -2,10 +2,8 @@ import math
 from collections.abc import Sequence
 
 import pytest
-from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Document
 from app.db.repositories import DocumentRepository, NewChunk
 from app.llm import FakeLLMClient
 from app.llm.base import EMBEDDING_DIMENSIONS
@@ -53,8 +51,6 @@ def test_apply_threshold_can_return_nothing() -> None:
 
 @pytest.fixture
 async def seeded(db_session: AsyncSession) -> AsyncSession:
-    # Hide any locally uploaded documents; the outer test transaction rolls this back.
-    await db_session.execute(delete(Document))
     repo = DocumentRepository(db_session)
     await repo.create_with_chunks(
         name="returns.md",
@@ -111,7 +107,6 @@ async def test_blank_query_skips_the_embedding_call(seeded: AsyncSession) -> Non
 
 @pytest.mark.db
 async def test_retrieve_with_no_documents(db_session: AsyncSession) -> None:
-    await db_session.execute(delete(Document))
     retriever = Retriever(db_session, QueryLLM(basis((0, 1.0))), top_k=4, min_score=0.0)
 
     assert await retriever.retrieve("anything") == []

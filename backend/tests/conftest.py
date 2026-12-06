@@ -2,9 +2,11 @@ import os
 from collections.abc import AsyncIterator
 
 import pytest
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.db.models import Document
 from app.db.session import create_engine, ping
 
 
@@ -28,6 +30,8 @@ async def db_session(require_db: None) -> AsyncIterator[AsyncSession]:
 
     Code under test may commit or use savepoints; with join_transaction_mode
     "create_savepoint" those become savepoints inside the outer transaction.
+    Tables start empty: rows from local manual testing are hidden here and restored
+    by the rollback, so tests never depend on (or damage) local data.
     """
     engine = create_engine(get_settings().database_url)
     async with engine.connect() as conn:
@@ -35,6 +39,7 @@ async def db_session(require_db: None) -> AsyncIterator[AsyncSession]:
         session = AsyncSession(
             bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
         )
+        await session.execute(delete(Document))  # chunks go too (ON DELETE CASCADE)
         try:
             yield session
         finally:
