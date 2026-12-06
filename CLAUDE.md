@@ -105,6 +105,7 @@ Never read, print or commit `.env`, tokens or keys. Put placeholders in `.env.ex
 - Choices: mypy (strict) · Syed has 2-3 h/day, so one issue per session · Langfuse in M5 (#20).
 - Setup: `docker compose up -d db`; `cd backend && cp .env.example .env && uv sync`;
   `cd frontend && pnpm install`.
+- Seed demo orders: `cd backend && uv run python -m scripts.seed_orders` (idempotent, ids 1031-1050).
 - Run: `cd backend && uv run alembic upgrade head && uv run uvicorn app.main:app --reload`
   (:8000); `cd frontend && pnpm dev` (:5173, proxies `/api` to :8000).
 - Test: `cd backend && uv run pytest`; `cd frontend && pnpm test`.
