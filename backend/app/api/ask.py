@@ -10,6 +10,7 @@ from app.db.session import get_session
 from app.llm.base import LLMClient
 from app.llm.errors import LLMError
 from app.services.answering import Answer, AnswerService
+from app.services.handoff import HandoffService
 from app.services.retrieval import Retriever
 from app.tools import ToolContext, default_registry
 
@@ -33,6 +34,7 @@ def get_answer_service(
         llm,
         default_registry(),
         ToolContext(session=session),
+        HandoffService(session),
         max_steps=settings.agent_max_steps,
         max_calls_per_step=settings.agent_max_tool_calls_per_step,
     )

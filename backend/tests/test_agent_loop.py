@@ -2,7 +2,7 @@ import json
 from typing import Any, ClassVar
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.llm import ChatMessage, ChatResponse, FakeLLMClient, ToolCall
 from app.services.agent import AgentRun, run_agent
@@ -16,6 +16,10 @@ class LookupInput(BaseModel):
     order_id: int
 
 
+class HandoffInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
 class LookupTool:
     name: ClassVar[str] = "lookup"
     description: ClassVar[str] = "look up an order"
@@ -27,6 +31,16 @@ class LookupTool:
     async def run(self, args: LookupInput, ctx: ToolContext) -> dict[str, Any]:
         self.seen.append(args.order_id)
         return {"order_id": args.order_id, "status": "shipped"}
+
+
+class StopTool:
+    name: ClassVar[str] = "stop"
+    description: ClassVar[str] = "hand off"
+    input_model: ClassVar[type[BaseModel]] = HandoffInput
+    terminal: ClassVar[bool] = True
+
+    async def run(self, args: HandoffInput, ctx: ToolContext) -> dict[str, Any]:
+        return {"status": "handoff_requested"}
 
 
 def tool_call(call_id: str, **arguments: Any) -> ChatResponse:
@@ -138,3 +152,28 @@ async def test_input_messages_are_not_mutated(max_steps: int) -> None:
     )
 
     assert start == START
+
+
+async def test_terminal_tool_ends_the_loop_without_another_model_call() -> None:
+    llm = FakeLLMClient([ChatResponse(tool_calls=[ToolCall(id="c1", name="stop")])])
+
+    result = await run_agent(
+        llm, ToolRegistry([LookupTool(), StopTool()]), CTX, START, max_steps=4, max_calls_per_step=3
+    )
+
+    assert (result.stopped, result.steps, len(llm.calls)) == ("terminal_tool", 1, 1)
+
+
+async def test_failed_terminal_tool_does_not_end_the_loop() -> None:
+    llm = FakeLLMClient(
+        [
+            ChatResponse(tool_calls=[ToolCall(id="c1", name="stop", arguments={"why": "x"})]),
+            ChatResponse(content="NO_ANSWER"),
+        ]
+    )
+
+    result = await run_agent(
+        llm, ToolRegistry([StopTool()]), CTX, START, max_steps=4, max_calls_per_step=3
+    )
+
+    assert result.stopped == "answer" and len(llm.calls) == 2

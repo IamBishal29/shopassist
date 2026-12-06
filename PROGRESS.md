@@ -2,9 +2,9 @@
 
 ## Current
 - Milestone: M3 Agent and chat
-- Issue: #11 agent loop (PR #34 open)
-- Branch: feat/11-agent-loop
-- Next step: Syed merges PR #34; then `/next-task` picks #12 (hand-off tickets). Hooks ready: Answer.refusal_reason ("max_steps", "model_said_no_answer", "ungrounded") and kind="refusal". Note for #19 evals: free tier is 15 requests/min per model; pace requests (~12 s per agent answer).
+- Issue: #12 hand-off tickets (PR #35 open)
+- Branch: feat/12-handoff
+- Next step: Syed merges PR #35; then `/next-task` picks #13 (chat sessions). For #13: add handoff_tickets.session_id; human request in a follow-up turn ("yes, a person please") needs history. Known gap: fixed hand-off text is English only. Evals (#19): pace ~12 s per answer (15 requests/min).
 
 ## Done
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
@@ -15,7 +15,8 @@
 - Backlog: labels, milestones M1-M5, issues #1-#22
 - Kickoff PRs #23 and #24 merged
 - #2 (PR #25 merged): async engine/session, migration 0001 (pgvector), /health/ready, DB tests (REQUIRE_DB in CI)
-- #11: run_agent loop (max 4 steps, 3 calls/step), AnswerService via agent + prompt v2 + decide() (answer/clarify/refusal), fixes: Gemini thought_signature round-trip, retryDelay from 429 body; live 25/25 (PR #34)
+- #12: handoff_tickets (redacted question), create_handoff terminal tool, triggers user_request/max_steps/ungrounded/no_answer (off-topic: no ticket), fixed reply with ticket id, prompt v3; live 8/8 (PR #35)
+- #11 (PR #34 merged): run_agent loop (max 4 steps, 3 calls/step), AnswerService via agent + prompt v2 + decide() (answer/clarify/refusal), fixes: Gemini thought_signature round-trip, retryDelay from 429 body; live 25/25 (PR #34)
 - #10 (PR #33 merged): orders table (no PII, approved), seed 1031-1050 (scripts.seed_orders), ToolRegistry + get_order_status (allow-listed output, never raises) (PR #33)
 - #9 (PR #32 merged): AnswerService + POST /ask (validated citations, refusal paths, injection hygiene), prompt answer_system_v1 with balanced few-shot; live 20/20 on labelled questions; db_session starts with empty tables (PR #32)
 - #8 (PR #31 merged): Retriever (pgvector cosine top-k, threshold 0.61), chunks now 300/60 (calibrated live), sample policies in data/, calibration script; fix: default chat model gemini-3.5-flash-lite, embeddings without index (PR #31)
@@ -45,4 +46,5 @@
 - 2026-12-06: #8 paused, then resumed once the Gemini key was added; llm-check passes live; PR #31 opened and merged
 - 2026-12-06: #9 implemented, PR #32 opened and merged; local DB holds the 4 sample policies
 - 2026-12-06: #10 implemented, PR #33 opened and merged; local DB seeded with demo orders
-- 2026-12-07: #11 implemented, PR #34 opened; hit the free-tier 15/min limit during live eval
+- 2026-12-07: #11 implemented, PR #34 opened and merged; hit the free-tier 15/min limit during live eval
+- 2026-12-07: #12 implemented, PR #35 opened

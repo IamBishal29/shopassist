@@ -12,6 +12,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
+from app.db.types import HandoffReason
 from app.llm.base import ChatMessage, LLMClient
 from app.prompts import load_prompt
 from app.services.agent import AgentRun, run_agent
@@ -20,14 +21,19 @@ from app.tools.base import ToolContext, ToolRegistry
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "answer_system_v2"
+SYSTEM_PROMPT = "answer_system_v3"
 USER_PROMPT = "answer_user_v1"
 NO_ANSWER = "NO_ANSWER"
 ASK_PREFIX = "ASK:"
 NO_SOURCES = "(no relevant policy sources found)"
 REFUSAL = (
     "Sorry, I couldn't find that in our shop policies. "
-    "I can connect you with a member of our support team."
+    "If you'd like help from a person, just ask to talk to our support team."
+)
+# Fixed text, never model-written: a hand-off must not promise anything.
+HANDOFF_MESSAGE = (
+    "I've passed your question to our support team. Your ticket number is #{ticket_id}. "
+    "A team member will get back to you soon."
 )
 
 _CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
@@ -35,6 +41,10 @@ _CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
 class ChunkRetriever(Protocol):
     async def retrieve(self, query: str, k: int | None = None) -> list[RetrievedChunk]: ...
+
+
+class TicketOpener(Protocol):
+    async def open_ticket(self, reason: HandoffReason, question: str) -> int: ...
 
 
 class Citation(BaseModel):
@@ -46,7 +56,7 @@ class Citation(BaseModel):
     chunk_id: int
 
 
-AnswerKind = Literal["answer", "clarify", "refusal"]
+AnswerKind = Literal["answer", "clarify", "refusal", "handoff"]
 
 
 class Answer(BaseModel):
@@ -55,8 +65,9 @@ class Answer(BaseModel):
     refused: bool
     kind: AnswerKind
     tools_used: list[str] = []
-    # Why we refused; "max_steps" means the agent gave up and a human should take over.
+    # Why we refused: user_request, max_steps, ungrounded or model_said_no_answer.
     refusal_reason: str | None = None
+    ticket_id: int | None = None  # set when the question was handed to a human
 
 
 def build_messages(question: str, sources: list[RetrievedChunk]) -> list[ChatMessage]:
@@ -114,6 +125,8 @@ def strip_invalid_citations(answer: str, source_count: int) -> str:
 def decide(run: AgentRun, sources: list[RetrievedChunk]) -> Answer:
     """Turn the agent's final output into what the customer sees (see learning note 10)."""
     tools_used = [o.name for o in run.tool_outcomes]
+    if run.stopped == "terminal_tool":  # the model called create_handoff
+        return _refusal("user_request", tools_used)
     if run.stopped == "max_steps":
         return _refusal("max_steps", tools_used)
     text = run.final_text
@@ -150,6 +163,17 @@ def _refusal(reason: str, tools_used: list[str]) -> Answer:
     )
 
 
+def handoff_reason(answer: Answer, had_sources: bool) -> HandoffReason | None:
+    """Which refusals become a ticket. Plain off-topic chatter does not (no queue spam)."""
+    match answer.refusal_reason:
+        case "user_request" | "max_steps" | "ungrounded" as reason:
+            return reason
+        case "model_said_no_answer" if had_sources or answer.tools_used:
+            return "no_answer"  # shop-related, but we could not answer it
+        case _:
+            return None
+
+
 class AnswerService:
     def __init__(
         self,
@@ -157,6 +181,7 @@ class AnswerService:
         llm: LLMClient,
         registry: ToolRegistry,
         ctx: ToolContext,
+        tickets: TicketOpener,
         *,
         max_steps: int,
         max_calls_per_step: int,
@@ -165,6 +190,7 @@ class AnswerService:
         self._llm = llm
         self._registry = registry
         self._ctx = ctx
+        self._tickets = tickets
         self._max_steps = max_steps
         self._max_calls_per_step = max_calls_per_step
 
@@ -181,6 +207,9 @@ class AnswerService:
             max_calls_per_step=self._max_calls_per_step,
         )
         result = decide(run, sources)
+        reason = handoff_reason(result, had_sources=bool(sources))
+        if reason is not None:
+            result = await self._hand_off(result, reason, question)
         logger.info(
             "answer",
             extra={
@@ -190,6 +219,22 @@ class AnswerService:
                 "citations": len(result.citations),
                 "tools": result.tools_used,
                 "steps": run.steps,
+                "ticket_id": result.ticket_id,
             },
         )
         return result
+
+    async def _hand_off(self, refusal: Answer, reason: HandoffReason, question: str) -> Answer:
+        try:
+            ticket_id = await self._tickets.open_ticket(reason, question)
+        except Exception:
+            # Safe fallback: the customer still gets the refusal, never an error page.
+            logger.exception("hand-off ticket failed", extra={"reason": reason})
+            return refusal
+        return refusal.model_copy(
+            update={
+                "answer": HANDOFF_MESSAGE.format(ticket_id=ticket_id),
+                "kind": "handoff",
+                "ticket_id": ticket_id,
+            }
+        )

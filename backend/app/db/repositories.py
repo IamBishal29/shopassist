@@ -12,8 +12,8 @@ from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Chunk, Document, Order
-from app.db.types import OrderStatus, PaymentMethod
+from app.db.models import QUESTION_MAX_CHARS, Chunk, Document, HandoffTicket, Order
+from app.db.types import HandoffReason, OrderStatus, PaymentMethod, TicketStatus
 from app.llm.base import EMBEDDING_DIMENSIONS
 
 
@@ -145,3 +145,26 @@ class OrderRepository:
     async def get(self, order_id: int) -> OrderOut | None:
         order = await self._session.get(Order, order_id)
         return OrderOut.model_validate(order) if order else None
+
+
+class TicketOut(BaseModel):
+    model_config = ConfigDict(frozen=True, from_attributes=True)
+
+    id: int
+    reason: HandoffReason
+    status: TicketStatus
+    question: str
+    created_at: datetime
+
+
+class HandoffRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def create(self, reason: HandoffReason, question: str) -> TicketOut:
+        """Insert an open ticket. The caller redacts the question and commits."""
+        ticket = HandoffTicket(reason=reason, question=question[:QUESTION_MAX_CHARS])
+        self._session.add(ticket)
+        await self._session.flush()
+        await self._session.refresh(ticket)  # load server defaults (status, created_at)
+        return TicketOut.model_validate(ticket)

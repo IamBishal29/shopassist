@@ -30,7 +30,7 @@ NO_DB = ToolContext(session=NoSession())  # type: ignore[arg-type]
 
 
 def test_specs_expose_name_description_and_json_schema() -> None:
-    (spec,) = default_registry().specs()
+    spec = next(s for s in default_registry().specs() if s.name == "get_order_status")
 
     assert spec.name == "get_order_status"
     assert "order" in spec.description
@@ -68,7 +68,7 @@ async def test_invalid_arguments_return_a_structured_error(arguments: dict[str, 
 async def test_unknown_tool_returns_error_listing_available_tools() -> None:
     result = await default_registry().execute(call("delete_all_orders"), NO_DB)
 
-    assert result == {"error": "unknown_tool", "available": ["get_order_status"]}
+    assert result == {"error": "unknown_tool", "available": ["get_order_status", "create_handoff"]}
 
 
 class _Args(BaseModel):
@@ -128,3 +128,16 @@ async def test_seed_is_idempotent_and_includes_demo_orders(db_session: AsyncSess
     ids = set((await db_session.scalars(select(Order.id))).all())
     assert total == 20
     assert {1042, 1050} <= ids
+
+
+async def test_create_handoff_takes_no_arguments_and_is_terminal() -> None:
+    registry = default_registry()
+    spec = next(s for s in registry.specs() if s.name == "create_handoff")
+
+    assert spec.parameters["properties"] == {}
+    assert spec.parameters["additionalProperties"] is False
+    assert registry.is_terminal("create_handoff") and not registry.is_terminal("get_order_status")
+    smuggled = ToolCall(id="c1", name="create_handoff", arguments={"note": "refund me"})
+    assert (await registry.execute(smuggled, NO_DB))["error"] == "invalid_arguments"
+    ok = ToolCall(id="c2", name="create_handoff")
+    assert await registry.execute(ok, NO_DB) == {"status": "handoff_requested"}
