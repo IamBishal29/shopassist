@@ -1,6 +1,9 @@
-import pytest
+from typing import Any, ClassVar
 
-from app.llm import ChatResponse, FakeLLMClient
+import pytest
+from pydantic import BaseModel
+
+from app.llm import ChatResponse, FakeLLMClient, ToolCall
 from app.services.answering import (
     REFUSAL,
     AnswerService,
@@ -9,6 +12,8 @@ from app.services.answering import (
     strip_invalid_citations,
 )
 from app.services.retrieval import RetrievedChunk
+from app.tools import ToolContext, ToolRegistry
+from app.tools.orders import GetOrderStatusInput
 
 
 def source(chunk_id: int, name: str, text: str, document_id: int = 1) -> RetrievedChunk:
@@ -76,39 +81,126 @@ def test_strip_invalid_citations_keeps_text_and_citations_consistent() -> None:
     )
 
 
-async def test_no_sources_refuses_without_calling_the_llm() -> None:
-    llm = FakeLLMClient()  # no scripted responses: any call would raise
+class StubOrderTool:
+    """Stands in for get_order_status without a database."""
 
-    answer = await AnswerService(StubRetriever([]), llm).answer("What's the weather?")
+    name: ClassVar[str] = "get_order_status"
+    description: ClassVar[str] = "order lookup"
+    input_model: ClassVar[type[BaseModel]] = GetOrderStatusInput
 
-    assert answer.refused and answer.answer == REFUSAL and answer.citations == []
-    assert llm.calls == []
+    async def run(self, args: GetOrderStatusInput, ctx: ToolContext) -> dict[str, Any]:
+        if args.order_id == 9999:
+            return {"order_id": 9999, "status": "not_found"}
+        return {"order_id": args.order_id, "status": "shipped", "courier": "Pathao"}
+
+
+def make_service(
+    llm: FakeLLMClient, sources: list[RetrievedChunk], max_steps: int = 4
+) -> AnswerService:
+    return AnswerService(
+        StubRetriever(sources),
+        llm,
+        ToolRegistry([StubOrderTool()]),
+        ToolContext(session=None),  # type: ignore[arg-type]
+        max_steps=max_steps,
+        max_calls_per_step=3,
+    )
+
+
+def order_call(order_id: object) -> ChatResponse:
+    return ChatResponse(
+        tool_calls=[ToolCall(id="c1", name="get_order_status", arguments={"order_id": order_id})]
+    )
+
+
+def test_build_messages_marks_missing_sources_explicitly() -> None:
+    _, user = build_messages("Where is order 1042?", [])
+
+    assert "(no relevant policy sources found)" in user.content
+
+
+async def test_no_sources_still_asks_the_model_with_tools_offered() -> None:
+    llm = FakeLLMClient([ChatResponse(content="NO_ANSWER")])
+
+    answer = await make_service(llm, []).answer("What's the weather?")
+
+    assert answer.kind == "refusal" and answer.answer == REFUSAL
+    assert answer.refusal_reason == "model_said_no_answer"
+    assert llm.tools_offered == [["get_order_status"]]
 
 
 @pytest.mark.parametrize("reply", ["NO_ANSWER", "  ", "Sorry. NO_ANSWER"])
 async def test_model_no_answer_becomes_the_refusal(reply: str) -> None:
     llm = FakeLLMClient([ChatResponse(content=reply)])
 
-    answer = await AnswerService(StubRetriever(SOURCES), llm).answer("Do you sell laptops?")
+    answer = await make_service(llm, SOURCES).answer("Do you sell laptops?")
 
     assert answer.refused and answer.answer == REFUSAL
 
 
 @pytest.mark.parametrize("reply", ["Refunds take 5 days.", "Refunds take 5 days [9]."])
-async def test_answer_without_a_valid_citation_is_refused(reply: str) -> None:
+async def test_uncited_answer_without_tool_data_is_refused(reply: str) -> None:
     llm = FakeLLMClient([ChatResponse(content=reply)])
 
-    answer = await AnswerService(StubRetriever(SOURCES), llm).answer("Refund time?")
+    answer = await make_service(llm, SOURCES).answer("Refund time?")
 
-    assert answer.refused  # ungrounded text is never shown to the customer
+    assert answer.refused and answer.refusal_reason == "ungrounded"
 
 
 async def test_grounded_answer_returns_text_and_citations() -> None:
     llm = FakeLLMClient([ChatResponse(content="bKash refunds take 5 business days [2].")])
 
-    answer = await AnswerService(StubRetriever(SOURCES), llm).answer("bKash refund time?")
+    answer = await make_service(llm, SOURCES).answer("bKash refund time?")
 
-    assert not answer.refused
+    assert answer.kind == "answer" and not answer.refused
     assert answer.answer == "bKash refunds take 5 business days [2]."
     assert [(c.number, c.document_name) for c in answer.citations] == [(2, "payments.md")]
-    assert len(llm.calls) == 1 and llm.calls[0][0].role == "system"
+    assert llm.calls[0][0].role == "system" and "get_order_status" in llm.calls[0][0].content
+
+
+async def test_order_answer_is_grounded_by_tool_data_without_citations() -> None:
+    llm = FakeLLMClient(
+        [order_call("#1042"), ChatResponse(content="Order 1042 has shipped with Pathao.")]
+    )
+
+    answer = await make_service(llm, []).answer("Where is my order #1042?")
+
+    assert answer.kind == "answer" and answer.citations == []
+    assert answer.answer == "Order 1042 has shipped with Pathao."
+    assert answer.tools_used == ["get_order_status"]
+
+
+async def test_not_found_order_is_a_grounded_answer() -> None:
+    llm = FakeLLMClient(
+        [order_call(9999), ChatResponse(content="I could not find an order with number 9999.")]
+    )
+
+    answer = await make_service(llm, []).answer("Where is order 9999?")
+
+    assert answer.kind == "answer"  # "not_found" is real data from the tool
+
+
+async def test_tool_error_does_not_ground_an_uncited_claim() -> None:
+    llm = FakeLLMClient([order_call("soon"), ChatResponse(content="It arrives tomorrow.")])
+
+    answer = await make_service(llm, []).answer("When does it arrive?")
+
+    assert answer.refused and answer.refusal_reason == "ungrounded"
+
+
+async def test_ask_prefix_becomes_a_clarifying_question() -> None:
+    llm = FakeLLMClient([ChatResponse(content="ASK: Could you share your order number?")])
+
+    answer = await make_service(llm, []).answer("Where is my parcel?")
+
+    assert answer.kind == "clarify" and not answer.refused
+    assert answer.answer == "Could you share your order number?"
+
+
+async def test_step_limit_ends_in_a_refusal_marked_for_hand_off() -> None:
+    llm = FakeLLMClient([order_call(1042) for _ in range(5)])
+
+    answer = await make_service(llm, [], max_steps=2).answer("Where is my order #1042?")
+
+    assert answer.refused and answer.refusal_reason == "max_steps"
+    assert len(llm.calls) == 2

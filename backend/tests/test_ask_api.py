@@ -9,7 +9,7 @@ from app.llm import ChatResponse, FakeLLMClient
 from app.llm.errors import LLMHTTPError
 from app.main import create_app
 from app.services.answering import AnswerService
-from tests.test_answering import SOURCES, StubRetriever
+from tests.test_answering import SOURCES, make_service
 
 
 class DownLLM(FakeLLMClient):
@@ -26,7 +26,7 @@ def make_app(service: AnswerService) -> FastAPI:
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
     llm = FakeLLMClient([ChatResponse(content="Returns within 30 days [1].")])
-    app = make_app(AnswerService(StubRetriever(SOURCES), llm))
+    app = make_app(make_service(llm, SOURCES))
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
@@ -38,7 +38,7 @@ async def test_ask_returns_answer_with_citations(client: httpx.AsyncClient) -> N
 
     assert response.status_code == 200
     body = response.json()
-    assert body["refused"] is False
+    assert body["refused"] is False and body["kind"] == "answer"
     assert body["answer"] == "Returns within 30 days [1]."
     assert body["citations"] == [
         {"number": 1, "document_id": 1, "document_name": "returns.md", "chunk_id": 10}
@@ -51,7 +51,7 @@ async def test_ask_validates_the_question(client: httpx.AsyncClient, question: s
 
 
 async def test_ask_returns_502_when_the_llm_fails() -> None:
-    app = make_app(AnswerService(StubRetriever(SOURCES), DownLLM()))
+    app = make_app(make_service(DownLLM(), SOURCES))
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:

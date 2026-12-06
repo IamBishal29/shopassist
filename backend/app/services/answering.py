@@ -1,26 +1,30 @@
-"""Grounded answers: retrieved chunks -> prompt with numbered sources -> checked answer.
+"""Grounded answers: retrieve sources -> agent loop with tools -> checked answer.
 
-The model is told to answer only from the sources and cite them, but we do not trust it
-blindly: citations are validated against the sources actually sent, and an answer with no
-valid citation is treated as ungrounded and replaced by the refusal.
+The model is told to answer only from sources or tool results, but we do not trust it
+blindly: citations are validated against the sources actually sent, and an answer that
+neither cites a source nor rests on a successful tool result is replaced by the refusal.
 """
 
 import logging
 import re
 from string import Template
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
 from app.llm.base import ChatMessage, LLMClient
 from app.prompts import load_prompt
+from app.services.agent import AgentRun, run_agent
 from app.services.retrieval import RetrievedChunk
+from app.tools.base import ToolContext, ToolRegistry
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "answer_system_v1"
+SYSTEM_PROMPT = "answer_system_v2"
 USER_PROMPT = "answer_user_v1"
 NO_ANSWER = "NO_ANSWER"
+ASK_PREFIX = "ASK:"
+NO_SOURCES = "(no relevant policy sources found)"
 REFUSAL = (
     "Sorry, I couldn't find that in our shop policies. "
     "I can connect you with a member of our support team."
@@ -42,10 +46,17 @@ class Citation(BaseModel):
     chunk_id: int
 
 
+AnswerKind = Literal["answer", "clarify", "refusal"]
+
+
 class Answer(BaseModel):
     answer: str
     citations: list[Citation]
     refused: bool
+    kind: AnswerKind
+    tools_used: list[str] = []
+    # Why we refused; "max_steps" means the agent gave up and a human should take over.
+    refusal_reason: str | None = None
 
 
 def build_messages(question: str, sources: list[RetrievedChunk]) -> list[ChatMessage]:
@@ -53,6 +64,8 @@ def build_messages(question: str, sources: list[RetrievedChunk]) -> list[ChatMes
         f"[{n}] ({chunk.document_name})\n{_neutralise(chunk.text)}"
         for n, chunk in enumerate(sources, start=1)
     )
+    # Say so explicitly: an empty block is ambiguous for the model.
+    numbered = numbered or NO_SOURCES
     user = Template(load_prompt(USER_PROMPT)).substitute(
         sources=numbered, question=_neutralise(question)
     )
@@ -98,34 +111,85 @@ def strip_invalid_citations(answer: str, source_count: int) -> str:
     return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
 
 
+def decide(run: AgentRun, sources: list[RetrievedChunk]) -> Answer:
+    """Turn the agent's final output into what the customer sees (see learning note 10)."""
+    tools_used = [o.name for o in run.tool_outcomes]
+    if run.stopped == "max_steps":
+        return _refusal("max_steps", tools_used)
+    text = run.final_text
+    if not text or NO_ANSWER in text:
+        return _refusal("model_said_no_answer", tools_used)
+    if text.startswith(ASK_PREFIX):
+        question = text.removeprefix(ASK_PREFIX).strip()
+        return Answer(
+            answer=question, citations=[], refused=False, kind="clarify", tools_used=tools_used
+        )
+
+    citations = parse_citations(text, sources)
+    tool_grounded = any(o.ok for o in run.tool_outcomes)
+    if not citations and not tool_grounded:
+        # Neither a real source nor real tool data backs this text: do not show it.
+        return _refusal("ungrounded", tools_used)
+    return Answer(
+        answer=strip_invalid_citations(text, len(sources)),
+        citations=citations,
+        refused=False,
+        kind="answer",
+        tools_used=tools_used,
+    )
+
+
+def _refusal(reason: str, tools_used: list[str]) -> Answer:
+    return Answer(
+        answer=REFUSAL,
+        citations=[],
+        refused=True,
+        kind="refusal",
+        tools_used=tools_used,
+        refusal_reason=reason,
+    )
+
+
 class AnswerService:
-    def __init__(self, retriever: ChunkRetriever, llm: LLMClient) -> None:
+    def __init__(
+        self,
+        retriever: ChunkRetriever,
+        llm: LLMClient,
+        registry: ToolRegistry,
+        ctx: ToolContext,
+        *,
+        max_steps: int,
+        max_calls_per_step: int,
+    ) -> None:
         self._retriever = retriever
         self._llm = llm
+        self._registry = registry
+        self._ctx = ctx
+        self._max_steps = max_steps
+        self._max_calls_per_step = max_calls_per_step
 
     async def answer(self, question: str) -> Answer:
+        # Empty retrieval is not a refusal any more: order questions need no documents,
+        # they need the tool. Off-topic questions cost one model call that says NO_ANSWER.
         sources = await self._retriever.retrieve(question)
-        if not sources:
-            return self._refuse("no_relevant_sources", sources=0)
-
-        response = await self._llm.chat(build_messages(question, sources))
-        text = response.content.strip()
-        if not text or NO_ANSWER in text:
-            return self._refuse("model_said_no_answer", sources=len(sources))
-
-        citations = parse_citations(text, sources)
-        if not citations:
-            # An answer that cites nothing it was given is not grounded: do not show it.
-            return self._refuse("no_valid_citation", sources=len(sources))
-
-        text = strip_invalid_citations(text, len(sources))
+        run = await run_agent(
+            self._llm,
+            self._registry,
+            self._ctx,
+            build_messages(question, sources),
+            max_steps=self._max_steps,
+            max_calls_per_step=self._max_calls_per_step,
+        )
+        result = decide(run, sources)
         logger.info(
             "answer",
-            extra={"refused": False, "sources": len(sources), "citations": len(citations)},
+            extra={
+                "kind": result.kind,
+                "reason": result.refusal_reason,
+                "sources": len(sources),
+                "citations": len(result.citations),
+                "tools": result.tools_used,
+                "steps": run.steps,
+            },
         )
-        return Answer(answer=text, citations=citations, refused=False)
-
-    @staticmethod
-    def _refuse(reason: str, sources: int) -> Answer:
-        logger.info("answer", extra={"refused": True, "reason": reason, "sources": sources})
-        return Answer(answer=REFUSAL, citations=[], refused=True)
+        return result

@@ -208,3 +208,48 @@ async def test_embed_accepts_gemini_items_without_index_in_input_order() -> None
     first, second = await rec.client().embed(["a", "b"])
 
     assert first[0] == 0.1 and second[0] == 0.2
+
+
+async def test_tool_call_provider_data_round_trips_unchanged() -> None:
+    # Regression: Gemini returns HTTP 400 if the thought_signature is not sent back.
+    signature = {"google": {"thought_signature": "opaque-abc"}}
+    call = {
+        "id": "c1",
+        "type": "function",
+        "function": {"name": "get_order_status", "arguments": '{"order_id": 1042}'},
+        "extra_content": signature,
+    }
+    rec = Recorder(chat_ok({"content": None, "tool_calls": [call]}), chat_ok({"content": "ok"}))
+    client = rec.client()
+
+    first = await client.chat(USER)
+    await client.chat(
+        [
+            *USER,
+            ChatMessage(role="assistant", tool_calls=first.tool_calls),
+            ChatMessage(role="tool", tool_call_id="c1", content='{"status": "shipped"}'),
+        ]
+    )
+
+    sent = json.loads(rec.requests[1].content)["messages"]
+    assert sent[1]["content"] is None
+    assert sent[1]["tool_calls"][0]["extra_content"] == signature
+    assert sent[2] == {"role": "tool", "content": '{"status": "shipped"}', "tool_call_id": "c1"}
+
+
+async def test_honours_gemini_retry_delay_from_the_json_body() -> None:
+    # Gemini's free tier (15 requests/min) puts the hint in RetryInfo, not Retry-After.
+    body = [
+        {
+            "error": {
+                "code": 429,
+                "details": [
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "12s"}
+                ],
+            }
+        }
+    ]
+    rec = Recorder(httpx.Response(429, json=body), chat_ok({"content": "ok"}))
+
+    assert (await rec.client().chat(USER)).content == "ok"
+    assert rec.sleeps[0] >= 12.0

@@ -7,6 +7,7 @@ by changing `base_url` and the model names.
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Sequence
 from types import TracebackType
@@ -197,16 +198,23 @@ class GeminiClient:
 def _to_wire(message: ChatMessage) -> dict[str, Any]:
     wire: dict[str, Any] = {"role": message.role, "content": message.content}
     if message.tool_calls:
-        wire["tool_calls"] = [
-            {
-                "id": c.id,
-                "type": "function",
-                "function": {"name": c.name, "arguments": json.dumps(c.arguments)},
-            }
-            for c in message.tool_calls
-        ]
+        if not message.content:
+            wire["content"] = None  # an assistant turn that only calls tools has no text
+        wire["tool_calls"] = [_tool_call_to_wire(c) for c in message.tool_calls]
     if message.tool_call_id:
         wire["tool_call_id"] = message.tool_call_id
+    return wire
+
+
+def _tool_call_to_wire(call: ToolCall) -> dict[str, Any]:
+    wire: dict[str, Any] = {
+        "id": call.id,
+        "type": "function",
+        "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+    }
+    if call.provider_data:
+        # Gemini rejects a follow-up without the thought_signature it issued (HTTP 400).
+        wire["extra_content"] = call.provider_data
     return wire
 
 
@@ -214,7 +222,10 @@ def _parse_tool_call(raw: dict[str, Any]) -> ToolCall:
     function = raw["function"]
     arguments = _loads(function.get("arguments") or "{}", f"arguments of {function['name']}")
     return ToolCall(
-        id=raw.get("id") or function["name"], name=function["name"], arguments=arguments
+        id=raw.get("id") or function["name"],
+        name=function["name"],
+        arguments=arguments,
+        provider_data=raw.get("extra_content") or None,
     )
 
 
@@ -245,4 +256,15 @@ def _http_error(response: httpx.Response) -> LLMHTTPError:
             retry_after = float(header)
         except ValueError:
             retry_after = None  # HTTP-date form; fall back to our own backoff
+    if retry_after is None and response.status_code == 429:
+        retry_after = _google_retry_delay(response.text)
     return LLMHTTPError(response.status_code, response.text[:200], retry_after)
+
+
+_RETRY_DELAY = re.compile(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"')
+
+
+def _google_retry_delay(body: str) -> float | None:
+    """Gemini sends its rate-limit hint in the JSON body (RetryInfo), not Retry-After."""
+    match = _RETRY_DELAY.search(body)
+    return float(match.group(1)) if match else None
