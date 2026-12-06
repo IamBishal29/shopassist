@@ -101,7 +101,14 @@ interview questions with short model answers. End the task with a 5-line summary
 Never read, print or commit `.env`, tokens or keys. Put placeholders in `.env.example`.
 
 ## Project facts (filled in by /kickoff)
-- Setup: (kickoff fills in)
-- Run: (kickoff fills in)
-- Test: (kickoff fills in)
-- Lint: (kickoff fills in)
+- Repo: github.com/IamBishal29/shopassist · backlog: issues #1-#22 in milestones M1-M5.
+- Choices: mypy (strict) · Syed has 2-3 h/day, so one issue per session · Langfuse in M5 (#20).
+- Setup: `docker compose up -d db`; `cd backend && cp .env.example .env && uv sync`;
+  `cd frontend && pnpm install`.
+- Run: `cd backend && uv run alembic upgrade head && uv run uvicorn app.main:app --reload`
+  (:8000); `cd frontend && pnpm dev` (:5173, proxies `/api` to :8000).
+- Test: `cd backend && uv run pytest`; `cd frontend && pnpm test`.
+- Lint: `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests`;
+  `cd frontend && pnpm lint && pnpm typecheck && pnpm build`.
+- Notes: TypeScript pinned to ~6.0 (typescript-eslint does not support TS 7 yet).
+  The `backend/.env.*` read-deny rule also covers `.env.example`; edit it via the shell.
