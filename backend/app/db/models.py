@@ -17,8 +17,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.types import OrderStatus, PaymentMethod
+from app.db.types import HandoffReason, OrderStatus, PaymentMethod, TicketStatus
 from app.llm.base import EMBEDDING_DIMENSIONS
+
+QUESTION_MAX_CHARS = 500
 
 
 class Document(Base):
@@ -79,3 +81,19 @@ class Order(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class HandoffTicket(Base):
+    """A question handed to a human. Stores the redacted question only, never raw text."""
+
+    __tablename__ = "handoff_tickets"
+    __table_args__ = (
+        CheckConstraint(_one_of("reason", get_args(HandoffReason)), name="ck_handoff_reason"),
+        CheckConstraint(_one_of("status", get_args(TicketStatus)), name="ck_handoff_status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reason: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), server_default="open")
+    question: Mapped[str] = mapped_column(String(QUESTION_MAX_CHARS))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

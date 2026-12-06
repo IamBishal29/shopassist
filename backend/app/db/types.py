@@ -13,3 +13,7 @@ OrderStatus = Literal[
     "returned",
 ]
 PaymentMethod = Literal["cod", "card", "bkash", "nagad"]
+
+# Why the assistant handed a question to a human (see docs/learning/11-handoff-and-guardrails.md).
+HandoffReason = Literal["user_request", "max_steps", "ungrounded", "no_answer"]
+TicketStatus = Literal["open", "closed"]
