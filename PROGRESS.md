@@ -2,9 +2,9 @@
 
 ## Current
 - Milestone: M2 Knowledge and RAG
-- Issue: #6 extraction + chunking (PR #29 open)
-- Branch: feat/6-extract-chunk
-- Next step: Syed merges PR #29; then `/next-task` picks #7 (ingestion service + admin upload API). #7 needs the Gemini key for a live upload.
+- Issue: #7 ingestion service + admin upload API (PR #30 open)
+- Branch: feat/7-ingestion-upload
+- Next step: Syed merges PR #30; then `/next-task` picks #8 (retriever: top-k cosine + relevance threshold). Tuning the threshold in #8 needs real Gemini embeddings, so the key is now on the critical path.
 
 ## Done
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
@@ -15,7 +15,8 @@
 - Backlog: labels, milestones M1-M5, issues #1-#22
 - Kickoff PRs #23 and #24 merged
 - #2 (PR #25 merged): async engine/session, migration 0001 (pgvector), /health/ready, DB tests (REQUIRE_DB in CI)
-- #6: pypdf extraction (PDF/TXT/MD, fails loudly), chunk_text 800/150 on paragraph+sentence boundaries (PR #29)
+- #7: IngestionService (hash-first, batched embed, one transaction), POST/GET /admin/documents with X-Admin-Key, prod admin-key guard, python-multipart (PR #30)
+- #6 (PR #29 merged): pypdf extraction (PDF/TXT/MD, fails loudly), chunk_text 800/150 on paragraph+sentence boundaries (PR #29)
 - #5 (PR #28 merged): ADR 0003 (gemini-embedding-001, 768 dims as code constant), migration 0002 documents/chunks, DocumentRepository, alembic check in CI (PR #28)
 - #4 (PR #27 merged): GeminiClient (OpenAI-compatible, httpx), retry/backoff+jitter, factory, load_prompt, llm-check (PR #27)
 - #3 (PR #26 merged): stdlib JSON logging, request-id ASGI middleware, redact() for PII (PR #26)
@@ -35,4 +36,5 @@
 - 2026-12-06: #3 implemented, PR #26 opened and merged (no Claude attribution in commits/PRs from now on)
 - 2026-12-06: #4 implemented, PR #27 opened and merged; live llm-check pending the API key
 - 2026-12-06: #5 implemented (768 dims chosen), PR #28 opened and merged
-- 2026-12-06: #6 implemented, PR #29 opened
+- 2026-12-06: #6 implemented, PR #29 opened and merged
+- 2026-12-06: #7 implemented, PR #30 opened

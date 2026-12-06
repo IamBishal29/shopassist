@@ -5,10 +5,12 @@ instead of surfacing later in the middle of a request.
 """
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_ADMIN_KEY = "change-me"
 
 
 class Settings(BaseSettings):
@@ -32,7 +34,20 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     llm_max_retries: int = Field(default=3, ge=0, le=6)
 
-    admin_key: SecretStr = SecretStr("change-me")
+    admin_key: SecretStr = SecretStr(DEFAULT_ADMIN_KEY)
+
+    # Ingestion limits: protect memory and the free-tier embedding quota.
+    max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
+    max_chunks_per_document: int = Field(default=200, gt=0)
+
+    @model_validator(mode="after")
+    def _no_default_secrets_in_production(self) -> Self:
+        if self.app_env == "production" and self.admin_key.get_secret_value() in {
+            DEFAULT_ADMIN_KEY,
+            "",
+        }:
+            raise ValueError("ADMIN_KEY must be set to a strong secret in production")
+        return self
 
 
 @lru_cache
