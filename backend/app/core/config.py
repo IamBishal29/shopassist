@@ -23,11 +23,14 @@ class Settings(BaseSettings):
         description="Async SQLAlchemy URL; must use the asyncpg driver.",
     )
 
-    # Optional until the Gemini client lands (M1); tests always use FakeLLMClient.
+    # Optional so tests and CI run without a key (they use FakeLLMClient); the app's
+    # get_llm_client() fails fast with a clear message if it is missing.
     gemini_api_key: SecretStr | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     gemini_chat_model: str = "gemini-2.5-flash"
     gemini_embedding_model: str = "gemini-embedding-001"
+    llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    llm_max_retries: int = Field(default=3, ge=0, le=6)
 
     admin_key: SecretStr = SecretStr("change-me")
 
