@@ -1,6 +1,7 @@
 import pytest
 
 from app.llm import ChatMessage, ChatResponse, FakeLLMClient, LLMClient
+from app.llm.base import EMBEDDING_DIMENSIONS
 
 
 async def test_fake_llm_replays_scripted_responses_and_records_calls() -> None:
@@ -27,3 +28,9 @@ async def test_fake_llm_embeddings_are_deterministic() -> None:
     assert first == second
     assert first != other
     assert len(first) == 4
+
+
+async def test_fake_llm_embeddings_default_to_the_schema_dimension() -> None:
+    (vector,) = await FakeLLMClient().embed(["refund"])
+
+    assert len(vector) == EMBEDDING_DIMENSIONS

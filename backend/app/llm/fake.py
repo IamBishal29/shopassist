@@ -3,13 +3,15 @@
 import hashlib
 from collections.abc import AsyncIterator, Sequence
 
-from app.llm.base import ChatMessage, ChatResponse, ToolSpec
+from app.llm.base import EMBEDDING_DIMENSIONS, ChatMessage, ChatResponse, ToolSpec
 
 
 class FakeLLMClient:
     """Replays scripted responses in order and records every call for assertions."""
 
-    def __init__(self, responses: Sequence[ChatResponse] = (), embedding_dim: int = 8) -> None:
+    def __init__(
+        self, responses: Sequence[ChatResponse] = (), embedding_dim: int = EMBEDDING_DIMENSIONS
+    ) -> None:
         self._responses = list(responses)
         self.embedding_dim = embedding_dim
         self.calls: list[list[ChatMessage]] = []
@@ -32,5 +34,11 @@ class FakeLLMClient:
         return [self._vector(text) for text in texts]
 
     def _vector(self, text: str) -> list[float]:
-        digest = hashlib.sha256(text.encode()).digest()
-        return [byte / 255 for byte in digest[: self.embedding_dim]]
+        # Stretch SHA-256 output to any length: hash "text:0", "text:1", ... and concatenate.
+        values: list[float] = []
+        block = 0
+        while len(values) < self.embedding_dim:
+            digest = hashlib.sha256(f"{text}:{block}".encode()).digest()
+            values.extend(byte / 255 for byte in digest)
+            block += 1
+        return values[: self.embedding_dim]

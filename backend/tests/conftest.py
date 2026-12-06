@@ -1,6 +1,8 @@
 import os
+from collections.abc import AsyncIterator
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.session import create_engine, ping
@@ -18,3 +20,24 @@ async def require_db() -> None:
         pytest.skip("Postgres not running (docker compose up -d db)")
     finally:
         await engine.dispose()
+
+
+@pytest.fixture
+async def db_session(require_db: None) -> AsyncIterator[AsyncSession]:
+    """A session inside an outer transaction that is rolled back: tests never leak rows.
+
+    Code under test may commit or use savepoints; with join_transaction_mode
+    "create_savepoint" those become savepoints inside the outer transaction.
+    """
+    engine = create_engine(get_settings().database_url)
+    async with engine.connect() as conn:
+        outer = await conn.begin()
+        session = AsyncSession(
+            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await outer.rollback()
+    await engine.dispose()

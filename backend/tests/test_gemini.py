@@ -159,6 +159,7 @@ async def test_embed_batches_and_orders_by_index() -> None:
         base_url="https://llm.test/v1/",
         chat_model="c",
         embedding_model="e",
+        embedding_dimensions=1,
         transport=httpx.MockTransport(handler),
     )
 
@@ -187,3 +188,12 @@ async def test_logs_token_usage_but_never_the_api_key(caplog: pytest.LogCaptureF
     call = next(line for line in lines if line["message"] == "llm call")
     assert call["prompt_tokens"] == 3 and call["attempts"] == 2
     assert API_KEY not in caplog.text and all(API_KEY not in json.dumps(x) for x in lines)
+
+
+async def test_embed_requests_and_enforces_the_configured_dimension() -> None:
+    rec = Recorder(httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1] * 3072}]}))
+
+    with pytest.raises(LLMResponseError, match=r"expected 768-dim embeddings, got \[3072\]"):
+        await rec.client().embed(["refund policy"])
+
+    assert json.loads(rec.requests[0].content)["dimensions"] == 768
