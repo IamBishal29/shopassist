@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+htmlcov/
+.coverage
+
+# Node / web
+node_modules/
+dist/
+.vite/
+
+# Evals output
+evals/reports/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Uploaded demo files
+uploads/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+*.log
