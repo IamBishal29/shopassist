@@ -7,8 +7,10 @@ neither cites a source nor rests on a successful tool result is replaced by the 
 
 import logging
 import re
+from collections.abc import Sequence
 from string import Template
 from typing import Literal, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
@@ -21,7 +23,7 @@ from app.tools.base import ToolContext, ToolRegistry
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "answer_system_v3"
+SYSTEM_PROMPT = "answer_system_v4"
 USER_PROMPT = "answer_user_v1"
 NO_ANSWER = "NO_ANSWER"
 ASK_PREFIX = "ASK:"
@@ -44,7 +46,9 @@ class ChunkRetriever(Protocol):
 
 
 class TicketOpener(Protocol):
-    async def open_ticket(self, reason: HandoffReason, question: str) -> int: ...
+    async def open_ticket(
+        self, reason: HandoffReason, question: str, conversation_id: UUID | None = None
+    ) -> int: ...
 
 
 class Citation(BaseModel):
@@ -70,7 +74,10 @@ class Answer(BaseModel):
     ticket_id: int | None = None  # set when the question was handed to a human
 
 
-def build_messages(question: str, sources: list[RetrievedChunk]) -> list[ChatMessage]:
+def build_messages(
+    question: str, sources: list[RetrievedChunk], history: Sequence[ChatMessage] = ()
+) -> list[ChatMessage]:
+    """System prompt, earlier turns (context only), then sources + the current question."""
     numbered = "\n\n".join(
         f"[{n}] ({chunk.document_name})\n{_neutralise(chunk.text)}"
         for n, chunk in enumerate(sources, start=1)
@@ -82,8 +89,27 @@ def build_messages(question: str, sources: list[RetrievedChunk]) -> list[ChatMes
     )
     return [
         ChatMessage(role="system", content=load_prompt(SYSTEM_PROMPT)),
+        *(_clean_turn(turn) for turn in history),
         ChatMessage(role="user", content=user),
     ]
+
+
+def retrieval_query(question: str, history: Sequence[ChatMessage]) -> str:
+    """Follow-ups like "and for cards?" match nothing alone: prepend the previous user turn.
+
+    Cheaper than asking the LLM to rewrite the query (no extra call); after a topic switch
+    the stale half only adds weak matches, which the relevance threshold filters out.
+    """
+    previous = next((m.content for m in reversed(history) if m.role == "user"), "")
+    return f"{previous}\n{question}".strip()
+
+
+def _clean_turn(turn: ChatMessage) -> ChatMessage:
+    # Old [n] markers point to sources that are no longer in the prompt: drop them so the
+    # model cannot "cite" a stale number. Earlier user text is neutralised like the question.
+    if turn.role == "assistant":
+        return ChatMessage(role="assistant", content=strip_invalid_citations(turn.content, 0))
+    return ChatMessage(role=turn.role, content=_neutralise(turn.content))
 
 
 def _neutralise(text: str) -> str:
@@ -194,22 +220,28 @@ class AnswerService:
         self._max_steps = max_steps
         self._max_calls_per_step = max_calls_per_step
 
-    async def answer(self, question: str) -> Answer:
+    async def answer(
+        self,
+        question: str,
+        *,
+        history: Sequence[ChatMessage] = (),
+        conversation_id: UUID | None = None,
+    ) -> Answer:
         # Empty retrieval is not a refusal any more: order questions need no documents,
         # they need the tool. Off-topic questions cost one model call that says NO_ANSWER.
-        sources = await self._retriever.retrieve(question)
+        sources = await self._retriever.retrieve(retrieval_query(question, history))
         run = await run_agent(
             self._llm,
             self._registry,
             self._ctx,
-            build_messages(question, sources),
+            build_messages(question, sources, history),
             max_steps=self._max_steps,
             max_calls_per_step=self._max_calls_per_step,
         )
         result = decide(run, sources)
         reason = handoff_reason(result, had_sources=bool(sources))
         if reason is not None:
-            result = await self._hand_off(result, reason, question)
+            result = await self._hand_off(result, reason, question, conversation_id)
         logger.info(
             "answer",
             extra={
@@ -220,13 +252,20 @@ class AnswerService:
                 "tools": result.tools_used,
                 "steps": run.steps,
                 "ticket_id": result.ticket_id,
+                "history": len(history),
             },
         )
         return result
 
-    async def _hand_off(self, refusal: Answer, reason: HandoffReason, question: str) -> Answer:
+    async def _hand_off(
+        self,
+        refusal: Answer,
+        reason: HandoffReason,
+        question: str,
+        conversation_id: UUID | None,
+    ) -> Answer:
         try:
-            ticket_id = await self._tickets.open_ticket(reason, question)
+            ticket_id = await self._tickets.open_ticket(reason, question, conversation_id)
         except Exception:
             # Safe fallback: the customer still gets the refusal, never an error page.
             logger.exception("hand-off ticket failed", extra={"reason": reason})

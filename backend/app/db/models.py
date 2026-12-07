@@ -1,5 +1,6 @@
 """ORM models. Used only inside app/db; services receive Pydantic models from repositories."""
 
+import uuid
 from datetime import date, datetime
 from typing import get_args
 
@@ -9,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -17,7 +19,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.types import HandoffReason, OrderStatus, PaymentMethod, TicketStatus
+from app.db.types import (
+    HandoffReason,
+    MessageRole,
+    OrderStatus,
+    PaymentMethod,
+    TicketStatus,
+)
 from app.llm.base import EMBEDDING_DIMENSIONS
 
 QUESTION_MAX_CHARS = 500
@@ -96,4 +104,38 @@ class HandoffTicket(Base):
     reason: Mapped[str] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(16), server_default="open")
     question: Mapped[str] = mapped_column(String(QUESTION_MAX_CHARS))
+    # The chat behind the ticket; NULL for one-shot /ask. SET NULL: deleting a chat
+    # must never delete a ticket a human is working on.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Conversation(Base):
+    """A chat session. A random UUID, so one customer cannot guess another's chat id."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Message(Base):
+    """One chat turn. User text is stored redacted (emails and phones masked)."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint(_one_of("role", get_args(MessageRole)), name="ck_messages_role"),
+        Index("ix_messages_conversation_id_id", "conversation_id", "id"),
+    )
+
+    # Ordered by id, not created_at: both messages of a turn share one transaction's now().
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE")
+    )
+    role: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str | None] = mapped_column(String(16))  # answer kind, assistant only
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
