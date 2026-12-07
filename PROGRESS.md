@@ -1,12 +1,13 @@
 # Progress
 
 ## Current
-- Milestone: M3 Agent and chat
-- Issue: #13 chat sessions (PR #36 open)
-- Branch: feat/13-chat-sessions
-- Next step: Syed merges PR #36; then `/next-task` picks #14 (SSE streaming). For #14: stream over /chat (ChatService stores the turn after the final text); only the final tool-free answer can stream, and citations are checked after the stream ends. Known gaps: fixed hand-off text is English only; retrieval adds only the previous user turn (no query rewriting). Evals (#19): pace ~12 s per answer (15 requests/min).
+- Milestone: M3 Agent and chat (last issue)
+- Issue: #14 SSE streaming (PR #37 open)
+- Branch: feat/14-sse-streaming
+- Next step: Syed merges PR #37; then `/next-task` starts M4 (frontend), lowest open issue. For the chat hook: fetch + ReadableStream on POST /chat/stream (EventSource cannot POST); events token/citation/handoff/done/error; keep conversation_id from `done`. Streaming is verify-then-stream (first token after the full answer). Known gaps: fixed hand-off text is English only; retrieval adds only the previous user turn. Evals (#19): pace ~12 s per answer (15 requests/min).
 
 ## Done
+- #14: POST /chat/stream (FastAPI EventSourceResponse), verify-then-stream (decided), events token/citation/handoff/done/error, turn stored before streaming, blank check in ChatRequest; live OK (PR #37)
 - #13: conversations/messages (UUID ids, redacted user text, ordered by id), tickets.conversation_id, POST /chat, window last 6 msgs / 4000 chars, prompt v4 (history = context only, re-fetch orders), retrieval query adds previous user turn; live 5/5 (PR #36)
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
 - Stack agreed: FastAPI + Postgres/pgvector + Gemini free tier + React
@@ -50,3 +51,4 @@
 - 2026-12-07: #11 implemented, PR #34 opened and merged; hit the free-tier 15/min limit during live eval
 - 2026-12-07: #12 implemented, PR #35 opened
 - 2026-12-07: #12 PR #35 merged; #13 implemented, PR #36 opened
+- 2026-12-07: #13 PR #36 merged; #14 implemented, PR #37 opened
