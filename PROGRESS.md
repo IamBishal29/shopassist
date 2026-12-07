@@ -1,12 +1,13 @@
 # Progress
 
 ## Current
-- Milestone: M4 Frontend (M3 bug #39 in review)
-- Issue: #39 off-topic follow-up opens a ticket (PR #41 open)
-- Branch: fix/39-offtopic-followup-ticket
-- Next step: Syed merges PR #41; then `/next-task` picks #17 (admin documents page: TanStack Query over GET/POST/DELETE /admin/documents with X-Admin-Key). Screenshots: CDP script approach (headless Chrome, Node WebSocket, no deps); save under docs/screenshots and link by commit SHA in PRs. Known gaps: fixed hand-off text is English only. Evals (#19): pace ~12 s per answer (15 requests/min); include follow-up and off-topic-after-on-topic cases.
+- Milestone: M4 Frontend
+- Issue: #17 admin documents page (PR #42 open)
+- Branch: feat/17-admin-documents
+- Next step: Syed merges PR #42; then `/next-task` picks #18 (admin conversations + open hand-off tickets). #18 needs backend list endpoints under /admin (none exist yet for conversations/tickets): reuse require_admin, return Pydantic models, redacted content only; frontend reuses useAdminKey + guard + shouldRetry and adds sections to AdminPage. Screenshots: scratchpad CDP scripts (shot.mjs chat, shot-admin.mjs admin); start the backend with a throwaway ADMIN_KEY env var (never read .env). Known gaps: fixed hand-off text is English only. Evals (#19): pace ~12 s per answer (15 requests/min); include follow-up and off-topic-after-on-topic cases.
 
 ## Done
+- #17: /admin page (no router library, decided), key in sessionStorage (401 clears it), useQuery list + useMutation upload with invalidation, 4xx no retry, client-side 5 MB check, honest pending state, mobile layout fixed after screenshot review (PR #42)
 - #39: on_topic from the question alone; combined (previous turn + question) query only as fallback and never on-topic; per-query fake retriever in tests; live 5/5 (PR #41)
 - #16: chat page (ChatPage/MessageBubble/Composer), live region + aria-busy, focus kept in input, IME-safe Enter, hand-off icon+label+ticket, chips grouped by document, 375px checked, screenshots in docs/screenshots; found bug #39 (PR #40)
 - #15: hand-written SSE parser (chunk/CRLF/UTF-8 splits), typed streamChat with runtime event guards, useChatStream (useReducer, ref guard, abort + unmount, conversation reuse), 18 Vitest tests; live through Vite proxy OK (PR #38)
@@ -58,3 +59,4 @@
 - 2026-12-07: #14 PR #37 merged; #15 implemented, PR #38 opened
 - 2026-12-07: #15 PR #38 merged; #16 implemented, PR #40 opened; bug #39 filed
 - 2026-12-07: #16 PR #40 merged; #39 fixed, PR #41 opened
+- 2026-12-07: #39 PR #41 merged; #17 implemented, PR #42 opened
