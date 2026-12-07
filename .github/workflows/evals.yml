@@ -7,23 +7,36 @@ on:
 jobs:
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # ~25 cases paced for the free tier (15 requests/min)
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: shopassist
+          POSTGRES_PASSWORD: shopassist
+          POSTGRES_DB: shopassist
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shopassist" --health-interval 5s --health-timeout 5s
+          --health-retries 10
     env:
       APP_ENV: ci
+      DATABASE_URL: postgresql+asyncpg://shopassist:shopassist@localhost:5432/shopassist
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - run: uv sync --locked --project backend
-      - name: Run evals
-        run: |
-          if [ ! -f evals/run.py ]; then
-            echo "::notice::Eval runner arrives in M5; nothing to run yet."
-            exit 0
-          fi
-          uv run --project backend python -m evals.run
+      - name: Migrate
+        working-directory: backend
+        run: uv run alembic upgrade head
+      - name: Run evals (fails if below target; ingests policies and seeds orders itself)
+        run: uv run --project backend python -m evals.run
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() # a failing run is exactly when the report matters most
         with:
           name: eval-report
           path: evals/reports/
-          if-no-files-found: ignore
+          if-no-files-found: warn
