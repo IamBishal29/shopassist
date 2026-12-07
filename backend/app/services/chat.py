@@ -5,7 +5,9 @@ messages is sent each turn, to bound tokens (cost, latency, free-tier limits) an
 old turns from distracting the model.
 """
 
+import re
 from collections.abc import Sequence
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,3 +86,26 @@ class ChatService:
         await self._repo.add_message(conversation_id, "assistant", answer.answer, answer.kind)
         await self._session.commit()
         return ChatReply(**answer.model_dump(), conversation_id=conversation_id)
+
+
+StreamEvent = tuple[Literal["token", "citation", "handoff", "done"], dict[str, Any]]
+
+
+def answer_events(reply: ChatReply) -> list[StreamEvent]:
+    """The SSE events for an already-verified reply: tokens, citations, handoff, done.
+
+    Verify-then-stream: every guardrail has run before the first token is sent, so the
+    customer never sees text that is later withdrawn. Joining the token texts gives the
+    exact answer (whitespace stays attached to the word before it).
+    """
+    events: list[StreamEvent] = [
+        ("token", {"text": piece}) for piece in re.findall(r"\s*\S+\s*", reply.answer)
+    ]
+    events += [("citation", c.model_dump()) for c in reply.citations]
+    if reply.ticket_id is not None:
+        events.append(("handoff", {"ticket_id": reply.ticket_id}))
+    done = reply.model_dump(
+        mode="json", include={"conversation_id", "kind", "refused", "refusal_reason", "tools_used"}
+    )
+    events.append(("done", done))
+    return events
