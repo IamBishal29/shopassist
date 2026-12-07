@@ -7,6 +7,7 @@ Calls are paced for the Gemini free tier (15 requests/min); 429s are retried by 
 
 import argparse
 import asyncio
+import io
 import logging
 import sys
 import time
@@ -112,6 +113,8 @@ async def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.WARNING)  # keep the console readable
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp1252
     settings = get_settings()
     cases = [c for c in load_cases(CASES) if not args.only or args.only in c.id]
     llm = get_llm_client(settings)
