@@ -97,8 +97,9 @@ def build_messages(
 def retrieval_query(question: str, history: Sequence[ChatMessage]) -> str:
     """Follow-ups like "and for cards?" match nothing alone: prepend the previous user turn.
 
-    Cheaper than asking the LLM to rewrite the query (no extra call); after a topic switch
-    the stale half only adds weak matches, which the relevance threshold filters out.
+    Cheaper than asking the LLM to rewrite the query (no extra call). Used only as a
+    fallback (see AnswerService._retrieve), so it never decides whether a question is
+    on topic.
     """
     previous = next((m.content for m in reversed(history) if m.role == "user"), "")
     return f"{previous}\n{question}".strip()
@@ -229,7 +230,7 @@ class AnswerService:
     ) -> Answer:
         # Empty retrieval is not a refusal any more: order questions need no documents,
         # they need the tool. Off-topic questions cost one model call that says NO_ANSWER.
-        sources = await self._retriever.retrieve(retrieval_query(question, history))
+        sources, on_topic = await self._retrieve(question, history)
         run = await run_agent(
             self._llm,
             self._registry,
@@ -239,7 +240,7 @@ class AnswerService:
             max_calls_per_step=self._max_calls_per_step,
         )
         result = decide(run, sources)
-        reason = handoff_reason(result, had_sources=bool(sources))
+        reason = handoff_reason(result, had_sources=on_topic)
         if reason is not None:
             result = await self._hand_off(result, reason, question, conversation_id)
         logger.info(
@@ -248,6 +249,7 @@ class AnswerService:
                 "kind": result.kind,
                 "reason": result.refusal_reason,
                 "sources": len(sources),
+                "on_topic": on_topic,
                 "citations": len(result.citations),
                 "tools": result.tools_used,
                 "steps": run.steps,
@@ -256,6 +258,20 @@ class AnswerService:
             },
         )
         return result
+
+    async def _retrieve(
+        self, question: str, history: Sequence[ChatMessage]
+    ) -> tuple[list[RetrievedChunk], bool]:
+        """Sources for the prompt, and whether the question itself is about the shop.
+
+        The question alone decides "on topic": sources borrowed from the previous turn
+        must not turn "do you sell laptops?" into a ticket (#39). The combined query is
+        only a fallback, so a follow-up like "and for cards?" still finds its policy.
+        """
+        sources = await self._retriever.retrieve(question)
+        if sources or not any(m.role == "user" for m in history):
+            return sources, bool(sources)
+        return await self._retriever.retrieve(retrieval_query(question, history)), False
 
     async def _hand_off(
         self,
