@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.db.models import (
     QUESTION_MAX_CHARS,
@@ -230,3 +231,112 @@ class ConversationRepository:
         )
         rows = (await self._session.scalars(query)).all()
         return [MessageOut.model_validate(m) for m in reversed(rows)]
+
+
+PREVIEW_CHARS = 120
+
+
+class Page[T](BaseModel):
+    """Keyset page: pass `next_cursor` back as `cursor` for older items; None = the end."""
+
+    items: list[T]
+    next_cursor: int | None
+
+
+class ConversationSummary(BaseModel):
+    id: uuid.UUID
+    started_at: datetime
+    last_message_at: datetime
+    message_count: int
+    preview: str  # first user message, already redacted when stored
+    ticket_ids: list[int]
+
+
+class AdminListRepository:
+    """Read-only admin lists, newest first, with keyset (cursor) pagination.
+
+    A cursor is an id ("older than this"), not an offset: new chats arriving while the
+    admin pages do not shift rows, and the query walks an index instead of skipping rows.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def tickets(
+        self, status: TicketStatus, limit: int, cursor: int | None = None
+    ) -> Page[TicketOut]:
+        query = select(HandoffTicket).where(HandoffTicket.status == status)
+        if cursor is not None:
+            query = query.where(HandoffTicket.id < cursor)
+        # Fetch one extra row: it tells us whether another page exists.
+        rows = (
+            await self._session.scalars(query.order_by(HandoffTicket.id.desc()).limit(limit + 1))
+        ).all()
+        items = [TicketOut.model_validate(t) for t in rows[:limit]]
+        return Page(items=items, next_cursor=items[-1].id if len(rows) > limit else None)
+
+    async def conversations(
+        self, limit: int, cursor: int | None = None
+    ) -> Page[ConversationSummary]:
+        # Ordered by the newest message id: unique and increasing, so the cursor is exact.
+        last_id = func.max(Message.id)
+        # An alias: the outer query also uses messages, and without one SQLAlchemy would
+        # correlate both tables to the outer query and leave this subquery with no FROM.
+        first = aliased(Message)
+        first_user_message = (
+            select(first.content)
+            .where(first.conversation_id == Conversation.id, first.role == "user")
+            .order_by(first.id)
+            .limit(1)
+            .correlate(Conversation)
+            .scalar_subquery()
+        )
+        query = (
+            select(
+                Conversation.id,
+                Conversation.created_at,
+                last_id,
+                func.max(Message.created_at),
+                func.count(Message.id),
+                first_user_message,
+            )
+            .join(Message, Message.conversation_id == Conversation.id)  # empty chats skipped
+            .group_by(Conversation.id)
+        )
+        if cursor is not None:
+            query = query.having(last_id < cursor)
+        rows = (await self._session.execute(query.order_by(last_id.desc()).limit(limit + 1))).all()
+        page = rows[:limit]
+        tickets = await self._ticket_ids([row[0] for row in page])
+        items = [
+            ConversationSummary(
+                id=conversation_id,
+                started_at=started_at,
+                last_message_at=last_at,
+                message_count=count,
+                preview=_preview(preview),
+                ticket_ids=tickets.get(conversation_id, []),
+            )
+            for conversation_id, started_at, _, last_at, count, preview in page
+        ]
+        return Page(items=items, next_cursor=page[-1][2] if len(rows) > limit else None)
+
+    async def _ticket_ids(self, conversation_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[int]]:
+        """Ticket ids for a whole page in one query (not one query per row: N+1)."""
+        if not conversation_ids:
+            return {}
+        query = (
+            select(HandoffTicket.conversation_id, HandoffTicket.id)
+            .where(HandoffTicket.conversation_id.in_(conversation_ids))
+            .order_by(HandoffTicket.id)
+        )
+        found: dict[uuid.UUID, list[int]] = {}
+        for conversation_id, ticket_id in (await self._session.execute(query)).all():
+            if conversation_id is not None:
+                found.setdefault(conversation_id, []).append(ticket_id)
+        return found
+
+
+def _preview(text: str | None) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1] + "…"
