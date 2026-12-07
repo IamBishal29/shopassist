@@ -94,6 +94,16 @@ def build_messages(
     ]
 
 
+def retrieval_query(question: str, history: Sequence[ChatMessage]) -> str:
+    """Follow-ups like "and for cards?" match nothing alone: prepend the previous user turn.
+
+    Cheaper than asking the LLM to rewrite the query (no extra call); after a topic switch
+    the stale half only adds weak matches, which the relevance threshold filters out.
+    """
+    previous = next((m.content for m in reversed(history) if m.role == "user"), "")
+    return f"{previous}\n{question}".strip()
+
+
 def _clean_turn(turn: ChatMessage) -> ChatMessage:
     # Old [n] markers point to sources that are no longer in the prompt: drop them so the
     # model cannot "cite" a stale number. Earlier user text is neutralised like the question.
@@ -219,7 +229,7 @@ class AnswerService:
     ) -> Answer:
         # Empty retrieval is not a refusal any more: order questions need no documents,
         # they need the tool. Off-topic questions cost one model call that says NO_ANSWER.
-        sources = await self._retriever.retrieve(question)
+        sources = await self._retriever.retrieve(retrieval_query(question, history))
         run = await run_agent(
             self._llm,
             self._registry,

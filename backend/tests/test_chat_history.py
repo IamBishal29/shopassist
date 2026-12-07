@@ -6,7 +6,7 @@ from uuid import uuid4
 from app.db.repositories import MessageOut
 from app.db.types import MessageRole
 from app.llm import ChatMessage, ChatResponse, FakeLLMClient, ToolCall
-from app.services.answering import build_messages
+from app.services.answering import build_messages, retrieval_query
 from app.services.chat import window_history
 from tests.test_answering import SOURCES, FakeTickets, make_service
 
@@ -72,3 +72,15 @@ async def test_answer_links_a_handoff_ticket_to_the_conversation() -> None:
 
     assert answer.kind == "handoff"
     assert tickets.conversations == [conversation_id]
+
+
+def test_retrieval_query_adds_the_previous_user_turn() -> None:
+    history = [
+        ChatMessage(role="user", content="How long does a bKash refund take?"),
+        ChatMessage(role="assistant", content="5 business days [1]."),
+    ]
+
+    assert retrieval_query("And for cards?", history) == (
+        "How long does a bKash refund take?\nAnd for cards?"
+    )
+    assert retrieval_query("Refund time?", []) == "Refund time?"
