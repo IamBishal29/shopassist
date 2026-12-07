@@ -3,10 +3,10 @@ import { render, screen } from '@testing-library/react'
 import App from './App'
 
 describe('App', () => {
-  it('shows the product name and a disabled chat button until M4', () => {
+  it('opens on the chat page', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: 'ShopAssist' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Start chat' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument()
   })
 })
