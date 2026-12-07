@@ -4,6 +4,7 @@ Repositories flush but never commit: the caller owns the transaction (unit of wo
 document and all its chunks are saved together or not at all.
 """
 
+import uuid
 from collections.abc import Sequence
 from datetime import date, datetime
 
@@ -12,8 +13,16 @@ from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import QUESTION_MAX_CHARS, Chunk, Document, HandoffTicket, Order
-from app.db.types import HandoffReason, OrderStatus, PaymentMethod, TicketStatus
+from app.db.models import (
+    QUESTION_MAX_CHARS,
+    Chunk,
+    Conversation,
+    Document,
+    HandoffTicket,
+    Message,
+    Order,
+)
+from app.db.types import HandoffReason, MessageRole, OrderStatus, PaymentMethod, TicketStatus
 from app.llm.base import EMBEDDING_DIMENSIONS
 
 
@@ -154,6 +163,7 @@ class TicketOut(BaseModel):
     reason: HandoffReason
     status: TicketStatus
     question: str
+    conversation_id: uuid.UUID | None
     created_at: datetime
 
 
@@ -161,10 +171,62 @@ class HandoffRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def create(self, reason: HandoffReason, question: str) -> TicketOut:
+    async def create(
+        self, reason: HandoffReason, question: str, conversation_id: uuid.UUID | None = None
+    ) -> TicketOut:
         """Insert an open ticket. The caller redacts the question and commits."""
-        ticket = HandoffTicket(reason=reason, question=question[:QUESTION_MAX_CHARS])
+        ticket = HandoffTicket(
+            reason=reason, question=question[:QUESTION_MAX_CHARS], conversation_id=conversation_id
+        )
         self._session.add(ticket)
         await self._session.flush()
         await self._session.refresh(ticket)  # load server defaults (status, created_at)
         return TicketOut.model_validate(ticket)
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(frozen=True, from_attributes=True)
+
+    id: int
+    role: MessageRole
+    content: str
+    kind: str | None
+    created_at: datetime
+
+
+class ConversationRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def create(self) -> uuid.UUID:
+        conversation = Conversation()
+        self._session.add(conversation)
+        await self._session.flush()  # the row must exist before messages or tickets point to it
+        return conversation.id
+
+    async def exists(self, conversation_id: uuid.UUID) -> bool:
+        return await self._session.get(Conversation, conversation_id) is not None
+
+    async def add_message(
+        self,
+        conversation_id: uuid.UUID,
+        role: MessageRole,
+        content: str,
+        kind: str | None = None,
+    ) -> None:
+        """Append a message. The caller redacts user text and commits."""
+        self._session.add(
+            Message(conversation_id=conversation_id, role=role, content=content, kind=kind)
+        )
+        await self._session.flush()
+
+    async def recent_messages(self, conversation_id: uuid.UUID, limit: int) -> list[MessageOut]:
+        """The last `limit` messages, oldest first (ordered by id: see Message)."""
+        query = (
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.id.desc())
+            .limit(limit)
+        )
+        rows = (await self._session.scalars(query)).all()
+        return [MessageOut.model_validate(m) for m in reversed(rows)]

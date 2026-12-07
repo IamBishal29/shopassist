@@ -1,4 +1,5 @@
 from typing import Any, ClassVar
+from uuid import UUID
 
 import pytest
 from pydantic import BaseModel
@@ -99,12 +100,16 @@ class StubOrderTool:
 class FakeTickets:
     def __init__(self, fail: bool = False) -> None:
         self.opened: list[tuple[str, str]] = []
+        self.conversations: list[UUID | None] = []
         self._fail = fail
 
-    async def open_ticket(self, reason: HandoffReason, question: str) -> int:
+    async def open_ticket(
+        self, reason: HandoffReason, question: str, conversation_id: UUID | None = None
+    ) -> int:
         if self._fail:
             raise RuntimeError("database down")
         self.opened.append((reason, question))
+        self.conversations.append(conversation_id)
         return 100 + len(self.opened)
 
 
