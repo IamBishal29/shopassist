@@ -10,3 +10,14 @@ describe('App', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument()
   })
 })
+
+describe('App routing', () => {
+  afterEach(() => window.history.pushState({}, '', '/'))
+
+  it('opens the admin page on /admin', () => {
+    window.history.pushState({}, '', '/admin')
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'ShopAssist admin' })).toBeInTheDocument()
+  })
+})
