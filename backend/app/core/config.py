@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     agent_max_steps: int = Field(default=4, ge=1, le=10)
     agent_max_tool_calls_per_step: int = Field(default=3, ge=1, le=10)
 
+    # Chat memory: the last N messages, then oldest dropped until under the char budget
+    # (~4 chars per token, so 4000 chars is about 1000 tokens of history per turn).
+    chat_history_max_messages: int = Field(default=6, ge=0, le=20)
+    chat_history_max_chars: int = Field(default=4000, ge=0, le=20000)
+
     @model_validator(mode="after")
     def _no_default_secrets_in_production(self) -> Self:
         if self.app_env == "production" and self.admin_key.get_secret_value() in {
