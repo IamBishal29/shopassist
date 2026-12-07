@@ -55,6 +55,91 @@ export async function uploadDocument(adminKey: string, file: File): Promise<Uplo
   return { document: body.document, created: body.created }
 }
 
+export type TicketReason = 'user_request' | 'max_steps' | 'ungrounded' | 'no_answer'
+
+export interface Ticket {
+  id: number
+  reason: TicketReason
+  status: 'open' | 'closed'
+  question: string // redacted on the server
+  conversation_id: string | null
+  created_at: string
+}
+
+export interface ConversationSummary {
+  id: string
+  started_at: string
+  last_message_at: string
+  message_count: number
+  preview: string // first customer message, redacted on the server
+  ticket_ids: number[]
+}
+
+/** A keyset page: send `next_cursor` back as `cursor` for older items; null = the end. */
+export interface Page<T> {
+  items: T[]
+  next_cursor: number | null
+}
+
+export function listTickets(adminKey: string, cursor?: number): Promise<Page<Ticket>> {
+  return getPage(adminKey, '/api/admin/tickets?status=open&limit=20', cursor, isTicket)
+}
+
+export function listConversations(
+  adminKey: string,
+  cursor?: number,
+): Promise<Page<ConversationSummary>> {
+  return getPage(adminKey, '/api/admin/conversations?limit=20', cursor, isConversation)
+}
+
+async function getPage<T>(
+  adminKey: string,
+  url: string,
+  cursor: number | undefined,
+  isItem: (value: unknown) => value is T,
+): Promise<Page<T>> {
+  const full = cursor === undefined ? url : `${url}&cursor=${cursor}`
+  const response = await fetch(full, { headers: { 'X-Admin-Key': adminKey } })
+  const body = await readJson(response)
+  if (
+    !isObject(body) ||
+    !Array.isArray(body.items) ||
+    !body.items.every(isItem) ||
+    !(body.next_cursor === null || typeof body.next_cursor === 'number')
+  ) {
+    throw new AdminApiError(response.status, 'Unexpected response from the server.')
+  }
+  return { items: body.items, next_cursor: body.next_cursor }
+}
+
+const REASONS = ['user_request', 'max_steps', 'ungrounded', 'no_answer']
+
+function isTicket(value: unknown): value is Ticket {
+  return (
+    isObject(value) &&
+    typeof value.id === 'number' &&
+    typeof value.reason === 'string' &&
+    REASONS.includes(value.reason) &&
+    (value.status === 'open' || value.status === 'closed') &&
+    typeof value.question === 'string' &&
+    (value.conversation_id === null || typeof value.conversation_id === 'string') &&
+    typeof value.created_at === 'string'
+  )
+}
+
+function isConversation(value: unknown): value is ConversationSummary {
+  return (
+    isObject(value) &&
+    typeof value.id === 'string' &&
+    typeof value.started_at === 'string' &&
+    typeof value.last_message_at === 'string' &&
+    typeof value.message_count === 'number' &&
+    typeof value.preview === 'string' &&
+    Array.isArray(value.ticket_ids) &&
+    value.ticket_ids.every((id) => typeof id === 'number')
+  )
+}
+
 async function readJson(response: Response): Promise<unknown> {
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) throw new AdminApiError(response.status, errorMessage(response.status, body))

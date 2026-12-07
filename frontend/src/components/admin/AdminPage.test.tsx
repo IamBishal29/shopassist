@@ -15,13 +15,16 @@ const doc = (id: number, name: string, chunks = 3): DocumentInfo => ({
   chunk_count: chunks,
 })
 
-/** A tiny fake server: GET lists, POST adds (or reports a duplicate). */
+/** A tiny fake server: GET lists, POST adds (or reports a duplicate); empty activity lists. */
 function fakeServer(initial: DocumentInfo[] = [], uploadStatus = 201) {
   const documents = [...initial]
-  return vi.fn<typeof fetch>(async (_url, init) => {
+  return vi.fn<typeof fetch>(async (url, init) => {
     const headers = new Headers(init?.headers)
     if (headers.get('X-Admin-Key') !== KEY) {
       return Response.json({ detail: 'invalid or missing admin key' }, { status: 401 })
+    }
+    if (String(url).includes('/tickets') || String(url).includes('/conversations')) {
+      return Response.json({ items: [], next_cursor: null })
     }
     if (init?.method !== 'POST') return Response.json(documents)
     if (uploadStatus >= 400) {

@@ -5,6 +5,7 @@ import { AdminApiError, listDocuments, shouldRetry } from '@/api/admin'
 import { Button } from '@/components/ui/button'
 import { useAdminKey } from '@/hooks/useAdminKey'
 
+import { OpenTickets, RecentConversations } from './ActivityTables'
 import { DocumentTable } from './DocumentTable'
 import { KeyForm } from './KeyForm'
 import { UploadForm } from './UploadForm'
@@ -35,7 +36,7 @@ export function AdminPage() {
         <div>
           <h1 className="text-lg font-semibold">ShopAssist admin</h1>
           <p className="text-muted-foreground text-sm">
-            Policies and FAQs the assistant answers from.
+            Tickets, conversations and the policies the assistant answers from.
           </p>
         </div>
         <nav aria-label="Admin" className="flex items-center gap-2">
@@ -51,7 +52,12 @@ export function AdminPage() {
       </header>
       <main className="flex flex-col gap-6 py-6">
         {adminKey ? (
-          <Documents adminKey={adminKey} guard={guard} />
+          <>
+            {/* Most actionable first: tickets waiting for a human, then chats, then docs. */}
+            <OpenTickets adminKey={adminKey} guard={guard} />
+            <RecentConversations adminKey={adminKey} guard={guard} />
+            <Documents adminKey={adminKey} guard={guard} />
+          </>
         ) : (
           <KeyForm
             rejected={rejected}
