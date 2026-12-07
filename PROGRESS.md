@@ -1,12 +1,13 @@
 # Progress
 
 ## Current
-- Milestone: M3 Agent and chat (last issue)
-- Issue: #14 SSE streaming (PR #37 open)
-- Branch: feat/14-sse-streaming
-- Next step: Syed merges PR #37; then `/next-task` starts M4 (frontend), lowest open issue. For the chat hook: fetch + ReadableStream on POST /chat/stream (EventSource cannot POST); events token/citation/handoff/done/error; keep conversation_id from `done`. Streaming is verify-then-stream (first token after the full answer). Known gaps: fixed hand-off text is English only; retrieval adds only the previous user turn. Evals (#19): pace ~12 s per answer (15 requests/min).
+- Milestone: M4 Frontend
+- Issue: #15 API client and useChatStream hook (PR #38 open)
+- Branch: feat/15-chat-stream-hook
+- Next step: Syed merges PR #38; then `/next-task` picks #16 (chat page). For #16: use `useChatStream()` (messages, status, error, send, abort); citation chips from `message.citations` (document_name, [n]); show ticket id on hand-off; screenshots needed (desktop + mobile). Streaming is verify-then-stream, so tokens arrive in a burst; consider a typing indicator while status is "streaming" and no text yet. Known gaps: fixed hand-off text is English only; retrieval adds only the previous user turn. Evals (#19): pace ~12 s per answer (15 requests/min).
 
 ## Done
+- #15: hand-written SSE parser (chunk/CRLF/UTF-8 splits), typed streamChat with runtime event guards, useChatStream (useReducer, ref guard, abort + unmount, conversation reuse), 18 Vitest tests; live through Vite proxy OK (PR #38)
 - #14: POST /chat/stream (FastAPI EventSourceResponse), verify-then-stream (decided), events token/citation/handoff/done/error, turn stored before streaming, blank check in ChatRequest; live OK (PR #37)
 - #13: conversations/messages (UUID ids, redacted user text, ordered by id), tickets.conversation_id, POST /chat, window last 6 msgs / 4000 chars, prompt v4 (history = context only, re-fetch orders), retrieval query adds previous user turn; live 5/5 (PR #36)
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
@@ -52,3 +53,4 @@
 - 2026-12-07: #12 implemented, PR #35 opened
 - 2026-12-07: #12 PR #35 merged; #13 implemented, PR #36 opened
 - 2026-12-07: #13 PR #36 merged; #14 implemented, PR #37 opened
+- 2026-12-07: #14 PR #37 merged; #15 implemented, PR #38 opened
