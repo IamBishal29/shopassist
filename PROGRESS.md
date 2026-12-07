@@ -2,11 +2,12 @@
 
 ## Current
 - Milestone: M4 Frontend
-- Issue: #15 API client and useChatStream hook (PR #38 open)
-- Branch: feat/15-chat-stream-hook
-- Next step: Syed merges PR #38; then `/next-task` picks #16 (chat page). For #16: use `useChatStream()` (messages, status, error, send, abort); citation chips from `message.citations` (document_name, [n]); show ticket id on hand-off; screenshots needed (desktop + mobile). Streaming is verify-then-stream, so tokens arrive in a burst; consider a typing indicator while status is "streaming" and no text yet. Known gaps: fixed hand-off text is English only; retrieval adds only the previous user turn. Evals (#19): pace ~12 s per answer (15 requests/min).
+- Issue: #16 chat page (PR #40 open)
+- Branch: feat/16-chat-page
+- Next step: Syed merges PR #40. Then `/next-task`: bug #39 (M3, off-topic follow-up opens a ticket; fix idea in the issue) is the lowest-numbered open issue in M3, so do it before #17 (admin documents page). Screenshots: CDP script approach (headless Chrome, Node WebSocket, no deps) worked well; save under docs/screenshots and link by commit SHA in PRs. Known gaps: fixed hand-off text is English only. Evals (#19): pace ~12 s per answer (15 requests/min).
 
 ## Done
+- #16: chat page (ChatPage/MessageBubble/Composer), live region + aria-busy, focus kept in input, IME-safe Enter, hand-off icon+label+ticket, chips grouped by document, 375px checked, screenshots in docs/screenshots; found bug #39 (PR #40)
 - #15: hand-written SSE parser (chunk/CRLF/UTF-8 splits), typed streamChat with runtime event guards, useChatStream (useReducer, ref guard, abort + unmount, conversation reuse), 18 Vitest tests; live through Vite proxy OK (PR #38)
 - #14: POST /chat/stream (FastAPI EventSourceResponse), verify-then-stream (decided), events token/citation/handoff/done/error, turn stored before streaming, blank check in ChatRequest; live OK (PR #37)
 - #13: conversations/messages (UUID ids, redacted user text, ordered by id), tickets.conversation_id, POST /chat, window last 6 msgs / 4000 chars, prompt v4 (history = context only, re-fetch orders), retrieval query adds previous user turn; live 5/5 (PR #36)
@@ -54,3 +55,4 @@
 - 2026-12-07: #12 PR #35 merged; #13 implemented, PR #36 opened
 - 2026-12-07: #13 PR #36 merged; #14 implemented, PR #37 opened
 - 2026-12-07: #14 PR #37 merged; #15 implemented, PR #38 opened
+- 2026-12-07: #15 PR #38 merged; #16 implemented, PR #40 opened; bug #39 filed
