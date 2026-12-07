@@ -57,16 +57,27 @@ export function MessageBubble({ message, streaming }: MessageBubbleProps) {
 function Sources({ citations }: { citations: Citation[] }) {
   return (
     <ul aria-label="Sources" className="mt-2 flex flex-wrap gap-1.5">
-      {citations.map((c) => (
-        <li key={c.number}>
-          <Badge variant="outline" className="bg-background" title={c.document_name}>
+      {byDocument(citations).map(({ name, numbers }) => (
+        <li key={numbers[0]}>
+          <Badge variant="outline" className="bg-background" title={name}>
             <FileText aria-hidden="true" />
-            <span className="font-semibold">[{c.number}]</span> {sourceLabel(c.document_name)}
+            <span className="font-semibold">[{numbers.join(', ')}]</span> {sourceLabel(name)}
           </Badge>
         </li>
       ))}
     </ul>
   )
+}
+
+/** One chip per document: two chunks of the same file read as "[1, 3] Shipping". */
+function byDocument(citations: Citation[]): { name: string; numbers: number[] }[] {
+  const groups = new Map<number, { name: string; numbers: number[] }>()
+  for (const c of citations) {
+    const group = groups.get(c.document_id) ?? { name: c.document_name, numbers: [] }
+    group.numbers.push(c.number)
+    groups.set(c.document_id, group)
+  }
+  return [...groups.values()]
 }
 
 /** "returns-and-refunds.md" -> "Returns and refunds": readable, still the real document. */

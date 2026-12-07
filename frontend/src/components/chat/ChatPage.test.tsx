@@ -57,7 +57,7 @@ describe('ChatPage', () => {
     expect(send).toHaveBeenCalledWith('Where is my order 1035?')
   })
 
-  it('shows an answer with citation chips naming the documents', () => {
+  it('shows citation chips grouped by document', () => {
     setChat([
       user('m1', 'Refund time?'),
       {
@@ -67,6 +67,8 @@ describe('ChatPage', () => {
         kind: 'answer',
         citations: [
           { number: 1, document_id: 3, document_name: 'returns-and-refunds.md', chunk_id: 9 },
+          { number: 2, document_id: 4, document_name: 'payments.md', chunk_id: 12 },
+          { number: 3, document_id: 3, document_name: 'returns-and-refunds.md', chunk_id: 10 },
         ],
       },
     ])
@@ -74,7 +76,12 @@ describe('ChatPage', () => {
 
     const sources = screen.getByRole('list', { name: 'Sources' })
     expect(within(sources).getByText('Returns and refunds')).toBeInTheDocument()
-    expect(within(sources).getByText('[1]')).toBeInTheDocument()
+    // One chip per document, numbers grouped in order of first use.
+    expect(
+      within(sources)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['[1, 3] Returns and refunds', '[2] Payments'])
     expect(screen.getByRole('log', { name: 'Conversation' })).toHaveTextContent(
       'You said: Refund time?',
     )
