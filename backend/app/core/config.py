@@ -5,16 +5,20 @@ instead of surfacing later in the middle of a request.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ADMIN_KEY = "change-me"
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"  # backend/.env
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # backend/.env by absolute path: works from any working directory (e.g. evals run from
+    # the repo root). Real environment variables still win over the file.
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     app_env: Literal["local", "test", "ci", "production"] = "local"
     log_level: str = "INFO"
