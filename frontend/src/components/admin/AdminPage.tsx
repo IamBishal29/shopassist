@@ -39,8 +39,8 @@ export function AdminPage() {
           </p>
         </div>
         <nav aria-label="Admin" className="flex items-center gap-2">
-          <a href="/" className="text-sm underline-offset-4 hover:underline">
-            Back to chat
+          <a href="/" className="text-sm whitespace-nowrap underline-offset-4 hover:underline">
+            Chat
           </a>
           {adminKey && (
             <Button variant="outline" size="sm" onClick={clear}>

@@ -15,7 +15,8 @@ interface DocumentTableProps {
   error: Error | null
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const fullFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' })
 
 export function DocumentTable({ documents, loading, error }: DocumentTableProps) {
   if (error) {
@@ -52,11 +53,15 @@ export function DocumentTable({ documents, loading, error }: DocumentTableProps)
       <TableBody>
         {documents.map((d) => (
           <TableRow key={d.id}>
-            <TableCell className="max-w-48 truncate font-medium" title={d.name}>
+            <TableCell className="max-w-36 truncate font-medium sm:max-w-80" title={d.name}>
               {d.name}
             </TableCell>
             <TableCell className="text-right tabular-nums">{d.chunk_count}</TableCell>
-            <TableCell>{dateFormat.format(new Date(d.created_at))}</TableCell>
+            <TableCell className="whitespace-normal">
+              <time dateTime={d.created_at} title={fullFormat.format(new Date(d.created_at))}>
+                {dateFormat.format(new Date(d.created_at))}
+              </time>
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
