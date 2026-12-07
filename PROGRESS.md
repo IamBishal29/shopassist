@@ -2,11 +2,12 @@
 
 ## Current
 - Milestone: M3 Agent and chat
-- Issue: #12 hand-off tickets (PR #35 open)
-- Branch: feat/12-handoff
-- Next step: Syed merges PR #35; then `/next-task` picks #13 (chat sessions). For #13: add handoff_tickets.session_id; human request in a follow-up turn ("yes, a person please") needs history. Known gap: fixed hand-off text is English only. Evals (#19): pace ~12 s per answer (15 requests/min).
+- Issue: #13 chat sessions (PR #36 open)
+- Branch: feat/13-chat-sessions
+- Next step: Syed merges PR #36; then `/next-task` picks #14 (SSE streaming). For #14: stream over /chat (ChatService stores the turn after the final text); only the final tool-free answer can stream, and citations are checked after the stream ends. Known gaps: fixed hand-off text is English only; retrieval adds only the previous user turn (no query rewriting). Evals (#19): pace ~12 s per answer (15 requests/min).
 
 ## Done
+- #13: conversations/messages (UUID ids, redacted user text, ordered by id), tickets.conversation_id, POST /chat, window last 6 msgs / 4000 chars, prompt v4 (history = context only, re-fetch orders), retrieval query adds previous user turn; live 5/5 (PR #36)
 - Idea and scope agreed: ShopAssist (docs/PRD.md)
 - Stack agreed: FastAPI + Postgres/pgvector + Gemini free tier + React
 - Agent kit added (CLAUDE.md, skills, settings)
@@ -48,3 +49,4 @@
 - 2026-12-06: #10 implemented, PR #33 opened and merged; local DB seeded with demo orders
 - 2026-12-07: #11 implemented, PR #34 opened and merged; hit the free-tier 15/min limit during live eval
 - 2026-12-07: #12 implemented, PR #35 opened
+- 2026-12-07: #12 PR #35 merged; #13 implemented, PR #36 opened
