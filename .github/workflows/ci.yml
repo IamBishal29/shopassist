@@ -36,9 +36,9 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy app tests scripts
+      - run: uv run ruff check . ../evals
+      - run: uv run ruff format --check . ../evals
+      - run: uv run mypy app tests scripts ../evals
       - run: uv run alembic upgrade head
       - run: uv run alembic check # fails if models and migrations drift apart
       - run: uv run pytest
