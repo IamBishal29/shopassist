@@ -1,12 +1,13 @@
 # Progress
 
 ## Current
-- Milestone: M4 Frontend (last issue; M5 next)
-- Issue: #18 admin conversations + open tickets (PR #43 open)
-- Branch: feat/18-admin-conversations-tickets
-- Next step: Syed merges PR #43 (M4 then complete); then `/next-task` starts M5 with #19 (evals: YAML set + scorer + report via real LLM, `uv run python -m evals.run`, workflow_dispatch only). For #19: pace ~12 s per answer (15 requests/min); include follow-up and off-topic-after-on-topic cases, hand-off cases (expect ticket vs. no ticket), order cases (1031-1050), injection cases; score correctness, citations, refusals. Needs the GEMINI_API_KEY repo secret for the workflow (still in "Decisions waiting"). Screenshots: scratchpad CDP scripts (shot.mjs chat, shot-admin.mjs, shot-activity.mjs); backend with a throwaway ADMIN_KEY env var (never read .env). Known gaps: fixed hand-off text is English only.
+- Milestone: M5 Quality and polish
+- Issue: #19 evals (PR #44 open)
+- Branch: test/19-evals
+- Next step: Syed merges PR #44; then `/next-task` picks #20 (Langfuse tracing). #20 needs a Langfuse account/keys (free cloud tier or self-host): ask Syed first (account + cost rule); trace inside app/llm only (provider-neutral), no full user text in traces (redact). Evals: `uv run --project backend python -m evals.run` from the repo root (~6 min); first run 25/25 (flash-lite, prompt v4). Known gaps: fixed hand-off text is English only (eval does not check language). Screenshots: scratchpad CDP scripts; backend with a throwaway ADMIN_KEY env var (never read .env).
 
 ## Done
+- #19: evals/cases.yaml (25 cases, 7 categories), deterministic scorer (decided), runner in a rolled-back transaction, MD+JSON reports with model/prompt, exit 1 below target, Evals workflow with Postgres; PyYAML dev dep (decided); Settings loads backend/.env by absolute path; live 25/25 (PR #44)
 - #18: GET /admin/tickets + /admin/conversations (keyset cursor, decided; limit 1..100; no N+1; aliased preview subquery), useInfiniteQuery + PagedSection, tickets → chats → docs layout, 375px checked (PR #43)
 - #17: /admin page (no router library, decided), key in sessionStorage (401 clears it), useQuery list + useMutation upload with invalidation, 4xx no retry, client-side 5 MB check, honest pending state, mobile layout fixed after screenshot review (PR #42)
 - #39: on_topic from the question alone; combined (previous turn + question) query only as fallback and never on-topic; per-query fake retriever in tests; live 5/5 (PR #41)
@@ -62,3 +63,4 @@
 - 2026-12-07: #16 PR #40 merged; #39 fixed, PR #41 opened
 - 2026-12-07: #39 PR #41 merged; #17 implemented, PR #42 opened
 - 2026-12-07: #17 PR #42 merged; #18 implemented, PR #43 opened
+- 2026-12-07: #18 PR #43 merged; #19 implemented, PR #44 opened; first live eval 25/25
