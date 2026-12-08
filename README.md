@@ -30,7 +30,22 @@ flowchart LR
 
 More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [PRD](docs/PRD.md).
 
-## Run locally
+## Run with Docker (whole app)
+
+Prerequisite: Docker Desktop.
+
+```bash
+cp backend/.env.example backend/.env    # then add your free Gemini key (and ADMIN_KEY)
+docker compose up --build               # db -> backend (migrates on start) -> frontend
+docker compose exec backend python -m scripts.seed_orders   # demo orders #1031-#1050
+```
+
+Open http://localhost:8080 (chat) and http://localhost:8080/admin (upload the policies in
+`data/`). The images are multi-stage and run as non-root. Secrets are read from
+`backend/.env` at runtime and are never copied into an image. Without a key the app still
+starts, and the chat endpoints answer 503.
+
+## Run locally (development)
 
 Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js LTS + pnpm, Docker Desktop.
 

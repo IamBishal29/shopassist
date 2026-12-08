@@ -1,4 +1,5 @@
-# Local services. Backend and frontend containers are added in M5 ("docker compose up" runs all).
+# `docker compose up -d db` for local dev; `docker compose up --build` runs the whole app
+# on http://localhost:8080. Start order is enforced by healthchecks: db -> backend -> frontend.
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -15,6 +16,30 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    build: ./backend
+    # Secrets (GEMINI_API_KEY, ADMIN_KEY, LANGFUSE_*) are read at runtime, never baked in.
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://shopassist:shopassist@db:5432/shopassist
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   pgdata:
