@@ -1,4 +1,4 @@
-# 21 · Containers, multi-stage builds and healthchecks
+# 21: Containers, multi-stage builds and healthchecks
 
 ## The concept
 A **container image** is the app plus everything it needs, sealed so it runs the same on

@@ -19,7 +19,7 @@ flowchart LR
     end
     PG[(PostgreSQL + pgvector<br/>documents, chunks, orders,<br/>conversations, tickets)]
     GEM[Gemini API<br/>OpenAI-compatible endpoint]
-    LF[Langfuse<br/>tracing, M5]
+    LF[Langfuse, optional<br/>redacted traces]
 
     UI -- REST + SSE --> API
     API --> SVC
@@ -103,8 +103,20 @@ Guardrails, in order of defence:
 ```mermaid
 flowchart LR
     Dev[Feature branch] --> PR[Pull request]
-    PR --> CI[GitHub Actions CI<br/>ruff, mypy, pytest + pgvector service<br/>eslint, tsc, vitest, build]
+    PR --> CI[GitHub Actions CI<br/>ruff, mypy, pytest + pgvector service<br/>eslint, tsc, vitest, build<br/>Docker images + stack smoke test]
     CI --> Merge[Syed merges to main]
     Manual[workflow_dispatch] --> Evals[Evals job<br/>real Gemini, GEMINI_API_KEY secret]
-    Compose[docker compose up] --> Svc[db + backend + frontend]
+    Compose[docker compose up] --> Svc[db -> backend -> frontend<br/>gated by healthchecks]
 ```
+
+Containers (see [learning note 21](learning/21-containers-and-multi-stage-builds.md)):
+
+- **frontend**: nginx (non-root, :8080) serves the built SPA and proxies `/api/*` to the
+  backend with the prefix stripped, the same contract as the Vite dev proxy. Proxy
+  buffering is off so SSE tokens stream.
+- **backend**: uv-built virtualenv on `python:3.12-slim`, non-root. It runs
+  `alembic upgrade head`, then `exec uvicorn`. It reports healthy only after migrating.
+  Secrets come from `backend/.env` at runtime and are never baked into the image.
+- **db**: `pgvector/pgvector:pg17` with a named volume.
+- **Tracing** (optional): `TracingLLMClient` wraps the LLM client when the `LANGFUSE_*` keys
+  are set, and sends one trace per HTTP request (trace id = request id) with redacted text only.
