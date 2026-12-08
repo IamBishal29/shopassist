@@ -1,12 +1,13 @@
 # Progress
 
 ## Current
-- Milestone: M5 Quality and polish
-- Issue: #21 Docker (PR #46 open)
-- Branch: chore/21-docker
-- Next step: Syed merges PR #46; then `/next-task` picks #22 (README with eval results, demo GIF, final architecture) - last M5 issue. Whole app: `docker compose up --build` → http://localhost:8080 (backend :8000 too; same pgdata volume as dev). If `git switch` is blocked by Syed's local backend/.env.example edit: `git stash push -- backend/.env.example`, switch/pull, `git stash pop` (never read the file). Tests pass Langfuse keys = None explicitly because Settings() reads backend/.env. Evals: `uv run --project backend python -m evals.run` from the repo root. Known gaps: fixed hand-off text is English only; stream generations carry no token usage. Screenshots: scratchpad CDP scripts; backend with a throwaway ADMIN_KEY env var (never read .env).
+- Milestone: M5 Quality and polish (last issue)
+- Issue: #22 showcase README (PR #47 open)
+- Branch: docs/22-showcase-readme
+- Next step: Syed merges PR #47. That completes the backlog (#1-#22, M1-M5). Then: decide the open items under "Decisions waiting for Syed"; optional follow-ups only if Syed asks (README "What I would do next": hybrid search + re-ranker, LLM-judge eval, localised hand-off text, admin auth/rate limits). Demo GIF tooling (not in repo): scratchpad record.mjs (CDP screencast) + make_gif.py (`uv run --no-project --with pillow`), merges frames with <400 changed px. If `git switch` is blocked by Syed's local backend/.env.example edit: `git stash push -- backend/.env.example`, switch/pull, `git stash pop` (never read the file). Tests pass Langfuse keys = None explicitly because Settings() reads backend/.env.
 
 ## Done
+- #22: showcase README (demo GIF of the 5 PRD questions, eval table, current architecture, trade-offs, next steps), learning notes index, ARCHITECTURE runtime section, docs link test (PR #47)
 - #21: multi-stage images (backend uv + slim, non-root, migrate then exec uvicorn; frontend pnpm build + nginx-unprivileged with /api proxy, SSE unbuffered, SPA fallback), compose with healthchecks/depends_on, .env only at runtime, CI docker smoke job; nginx (routine) (PR #46)
 - #20: TracingLLMClient decorator (redacted, truncated text; no tool args or embed text; error type only; fail-safe), trace id = request id, on only with both LANGFUSE_* keys; official langfuse SDK + Langfuse Cloud Hobby (decided) (PR #45)
 - #19: evals/cases.yaml (25 cases, 7 categories), deterministic scorer (decided), runner in a rolled-back transaction, MD+JSON reports with model/prompt, exit 1 below target, Evals workflow with Postgres; PyYAML dev dep (decided); Settings loads backend/.env by absolute path; live 25/25 (PR #44)
@@ -69,3 +70,4 @@
 - 2026-12-07: #18 PR #43 merged; #19 implemented, PR #44 opened; first live eval 25/25
 - 2026-12-08: #19 PR #44 merged; #20 implemented, PR #45 opened
 - 2026-12-08: #20 PR #45 merged; #21 implemented, PR #46 opened
+- 2026-12-08: #21 PR #46 merged; #22 implemented, PR #47 opened (last backlog issue)
