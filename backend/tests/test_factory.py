@@ -14,6 +14,12 @@ def test_factory_requires_api_key() -> None:
 
 
 def test_factory_builds_gemini_client_from_settings() -> None:
-    client = get_llm_client(Settings(gemini_api_key=SecretStr("k"), gemini_chat_model="m"))
+    settings = Settings(
+        gemini_api_key=SecretStr("k"),
+        gemini_chat_model="m",
+        langfuse_public_key=None,  # tracing off, whatever backend/.env holds
+        langfuse_secret_key=None,
+    )
+    client = get_llm_client(settings)
 
     assert isinstance(client, GeminiClient) and client.chat_model == "m"
