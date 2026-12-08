@@ -63,3 +63,33 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # Smoke test of the production images: the whole stack starts in health order and
+  # the browser-facing proxy works. No API key needed (LLM features stay off).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start db, backend and frontend
+        run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: Frontend serves the SPA, including client-side routes
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q 'id="root"'
+          curl -fsS http://localhost:8080/admin | grep -q 'id="root"'
+      - name: /api is proxied to the backend and the DB is reachable
+        run: |
+          curl -fsS http://localhost:8080/api/health | grep -q '"ok"'
+          curl -fsS http://localhost:8080/api/health/ready | grep -q '"ready"'
+      - name: Migrations ran on start
+        run: docker compose exec -T backend alembic current | grep -q '(head)'
+      - name: Containers run as non-root and carry no .env
+        run: |
+          test "$(docker compose exec -T backend id -u)" != "0"
+          test "$(docker compose exec -T frontend id -u)" != "0"
+          docker compose exec -T backend test ! -e /app/.env
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes
