@@ -1,4 +1,4 @@
-# 20 · Tracing LLM calls (observability, traces and spans, decorator)
+# 20: Tracing LLM calls (observability, traces and spans, decorator)
 
 ## The concept
 **Observability** lets you work out *why* a system did something by looking at what it
