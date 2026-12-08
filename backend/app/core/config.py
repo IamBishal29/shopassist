@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     llm_max_retries: int = Field(default=3, ge=0, le=6)
 
+    # Langfuse tracing: on only when both keys are set; otherwise the LLM client is not
+    # wrapped at all (no-op). Free Hobby tier on Langfuse Cloud; redacted text only.
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+
     admin_key: SecretStr = SecretStr(DEFAULT_ADMIN_KEY)
 
     # Ingestion limits: protect memory and the free-tier embedding quota.
