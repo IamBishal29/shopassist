@@ -14,6 +14,7 @@ from app.core.middleware import RequestIdMiddleware
 from app.db.session import create_engine, create_session_factory
 from app.llm.factory import LLMNotConfiguredError, get_llm_client
 from app.llm.gemini import GeminiClient
+from app.llm.tracing import TracingLLMClient
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        if isinstance(app.state.llm, GeminiClient):
+        # The tracing decorator closes its inner client and flushes pending traces.
+        if isinstance(app.state.llm, GeminiClient | TracingLLMClient):
             await app.state.llm.aclose()
         await engine.dispose()  # close pooled connections on shutdown
 

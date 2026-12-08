@@ -2,11 +2,11 @@
 
 ## Current
 - Milestone: M5 Quality and polish
-- Issue: #19 evals (PR #44 open)
-- Branch: test/19-evals
-- Next step: Syed merges PR #44; then `/next-task` picks #20 (Langfuse tracing). #20 needs a Langfuse account/keys (free cloud tier or self-host): ask Syed first (account + cost rule); trace inside app/llm only (provider-neutral), no full user text in traces (redact). Evals: `uv run --project backend python -m evals.run` from the repo root (~6 min); first run 25/25 (flash-lite, prompt v4). Known gaps: fixed hand-off text is English only (eval does not check language). Screenshots: scratchpad CDP scripts; backend with a throwaway ADMIN_KEY env var (never read .env).
-
+- Issue: #20 Langfuse tracing (PR #45 open)
+- Branch: feat/20-langfuse-tracing
+- Next step: Syed merges PR #45 and (optionally) adds LANGFUSE_PUBLIC_KEY/SECRET_KEY from a free Langfuse Cloud Hobby project to backend/.env, then checks one chat turn shows as one trace; then `/next-task` picks #21 (Dockerfiles + compose for the whole app). Tests pass Langfuse keys = None explicitly because Settings() reads backend/.env. Stream generations carry no token usage (LLMClient.stream yields text only). Evals: `uv run --project backend python -m evals.run` from the repo root. Known gaps: fixed hand-off text is English only. Screenshots: scratchpad CDP scripts; backend with a throwaway ADMIN_KEY env var (never read .env).
 ## Done
+- #20: TracingLLMClient decorator (redacted, truncated text; no tool args or embed text; error type only; fail-safe), trace id = request id, on only with both LANGFUSE_* keys; official langfuse SDK + Langfuse Cloud Hobby (decided) (PR #45)
 - #19: evals/cases.yaml (25 cases, 7 categories), deterministic scorer (decided), runner in a rolled-back transaction, MD+JSON reports with model/prompt, exit 1 below target, Evals workflow with Postgres; PyYAML dev dep (decided); Settings loads backend/.env by absolute path; live 25/25 (PR #44)
 - #18: GET /admin/tickets + /admin/conversations (keyset cursor, decided; limit 1..100; no N+1; aliased preview subquery), useInfiniteQuery + PagedSection, tickets → chats → docs layout, 375px checked (PR #43)
 - #17: /admin page (no router library, decided), key in sessionStorage (401 clears it), useQuery list + useMutation upload with invalidation, 4xx no retry, client-side 5 MB check, honest pending state, mobile layout fixed after screenshot review (PR #42)
@@ -41,6 +41,7 @@
 - Delete GETTING-STARTED.md and setup-tools.ps1? (kickoff did not delete them without asking)
 - backend/.env.example shows as modified locally (Syed edited it). Check it holds no real key; never commit it with a key. Kickoff did not stage it.
 - Add the GEMINI_API_KEY repository secret before running the Evals workflow (#19)
+- Langfuse keys (optional): free Hobby project at cloud.langfuse.com → backend/.env (#20)
 
 ## Log
 - 2026-12-06: PRD and agent kit created
@@ -64,3 +65,4 @@
 - 2026-12-07: #39 PR #41 merged; #17 implemented, PR #42 opened
 - 2026-12-07: #17 PR #42 merged; #18 implemented, PR #43 opened
 - 2026-12-07: #18 PR #43 merged; #19 implemented, PR #44 opened; first live eval 25/25
+- 2026-12-08: #19 PR #44 merged; #20 implemented, PR #45 opened
