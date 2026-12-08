@@ -2,10 +2,12 @@
 
 ## Current
 - Milestone: M5 Quality and polish
-- Issue: #20 Langfuse tracing (PR #45 open)
-- Branch: feat/20-langfuse-tracing
-- Next step: Syed merges PR #45 and (optionally) adds LANGFUSE_PUBLIC_KEY/SECRET_KEY from a free Langfuse Cloud Hobby project to backend/.env, then checks one chat turn shows as one trace; then `/next-task` picks #21 (Dockerfiles + compose for the whole app). Tests pass Langfuse keys = None explicitly because Settings() reads backend/.env. Stream generations carry no token usage (LLMClient.stream yields text only). Evals: `uv run --project backend python -m evals.run` from the repo root. Known gaps: fixed hand-off text is English only. Screenshots: scratchpad CDP scripts; backend with a throwaway ADMIN_KEY env var (never read .env).
+- Issue: #21 Docker (PR #46 open)
+- Branch: chore/21-docker
+- Next step: Syed merges PR #46; then `/next-task` picks #22 (README with eval results, demo GIF, final architecture) - last M5 issue. Whole app: `docker compose up --build` → http://localhost:8080 (backend :8000 too; same pgdata volume as dev). If `git switch` is blocked by Syed's local backend/.env.example edit: `git stash push -- backend/.env.example`, switch/pull, `git stash pop` (never read the file). Tests pass Langfuse keys = None explicitly because Settings() reads backend/.env. Evals: `uv run --project backend python -m evals.run` from the repo root. Known gaps: fixed hand-off text is English only; stream generations carry no token usage. Screenshots: scratchpad CDP scripts; backend with a throwaway ADMIN_KEY env var (never read .env).
+
 ## Done
+- #21: multi-stage images (backend uv + slim, non-root, migrate then exec uvicorn; frontend pnpm build + nginx-unprivileged with /api proxy, SSE unbuffered, SPA fallback), compose with healthchecks/depends_on, .env only at runtime, CI docker smoke job; nginx (routine) (PR #46)
 - #20: TracingLLMClient decorator (redacted, truncated text; no tool args or embed text; error type only; fail-safe), trace id = request id, on only with both LANGFUSE_* keys; official langfuse SDK + Langfuse Cloud Hobby (decided) (PR #45)
 - #19: evals/cases.yaml (25 cases, 7 categories), deterministic scorer (decided), runner in a rolled-back transaction, MD+JSON reports with model/prompt, exit 1 below target, Evals workflow with Postgres; PyYAML dev dep (decided); Settings loads backend/.env by absolute path; live 25/25 (PR #44)
 - #18: GET /admin/tickets + /admin/conversations (keyset cursor, decided; limit 1..100; no N+1; aliased preview subquery), useInfiniteQuery + PagedSection, tickets → chats → docs layout, 375px checked (PR #43)
@@ -66,3 +68,4 @@
 - 2026-12-07: #17 PR #42 merged; #18 implemented, PR #43 opened
 - 2026-12-07: #18 PR #43 merged; #19 implemented, PR #44 opened; first live eval 25/25
 - 2026-12-08: #19 PR #44 merged; #20 implemented, PR #45 opened
+- 2026-12-08: #20 PR #45 merged; #21 implemented, PR #46 opened

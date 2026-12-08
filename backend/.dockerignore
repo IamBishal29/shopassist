@@ -1,0 +1,10 @@
+# Never bake secrets or local state into an image; config comes from env at runtime.
+.env
+.env.*
+!.env.example
+.venv
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+tests
